@@ -90,6 +90,7 @@ from .sampler_node import YXKSampler
 from .sampler_presets import register_routes
 from .text_passthrough import PersistentTextPassthrough
 from .image_load_save import LoadSaveImage
+from .regex_text import RegexText
 
 register_routes()
 
@@ -100,6 +101,7 @@ NODE_CLASS_MAPPINGS = {
     "YXKSampler": YXKSampler,
     "PersistentTextPassthrough": PersistentTextPassthrough,
     "LoadSaveImage": LoadSaveImage,
+    "RegexText": RegexText,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -108,6 +110,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "YXKSampler": "KSampler (YX Presets)",
     "PersistentTextPassthrough": "Persistent Text Passthrough",
     "LoadSaveImage": "Load Save Image",
+    "RegexText": "Regex Text",
 }
 
 WEB_DIRECTORY = "./web"

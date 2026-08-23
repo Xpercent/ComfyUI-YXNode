@@ -75,3 +75,8 @@ delimiter = ", "
 协议和 `/view` 接口。
 
 节点位于 `YXNode/image` 分类中。
+
+### Regex Text
+
+输入字符串和正则表达式，删除所有匹配内容后输出字符串。节点位于
+`YXNode/text` 分类中。
