@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 
 import numpy as np
 import torch
@@ -12,10 +13,19 @@ from server import PromptServer
 
 IMAGE_PATH_UPDATED = "yxnode.load-save-image.path-updated"
 IMAGE_EXTENSIONS = ["png", "jpg", "webp"]
+ANNOTATION_PATTERN = re.compile(r"\s*\[(?:input|output|temp)\]", re.IGNORECASE)
+
+
+def canonical_path(path_value: str, annotation: str | None = None) -> str:
+    value = str(path_value or "").strip()
+    value = ANNOTATION_PATTERN.sub("", value).strip()
+    if annotation:
+        value = f"{value} [{annotation}]"
+    return value
 
 
 def _as_path(path_value: str) -> str:
-    path_value = str(path_value or "").strip()
+    path_value = canonical_path(path_value)
     if not path_value:
         raise ValueError("加载图像路径不能为空。")
 
@@ -85,7 +95,7 @@ def _save_images(images: torch.Tensor, filename_prefix: str, extension: str) -> 
         last_path = f"{subfolder}/{file_name}" if subfolder else file_name
         counter += 1
 
-    return f"{last_path} [output]"
+    return canonical_path(last_path, "output")
 
 
 class LoadSaveImage:
