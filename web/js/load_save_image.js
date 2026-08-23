@@ -72,6 +72,8 @@ app.registerExtension({
             const button = this.addWidget("button", "选择图像", null, () => picker.click());
             button.options = { ...(button.options || {}), serialize: false };
             this.serialize_widgets = true;
+            const pathWidget = this.widgets?.find((item) => item.name === "load_path");
+            if (pathWidget?.value) setPath(this, pathWidget.value);
             this.setSize?.([
                 Math.max(this.size[0], 310),
                 Math.max(this.size[1], 190),
