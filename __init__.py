@@ -86,14 +86,22 @@ class CLIPTextEncodePositiveNegative:
         return (positive_conditioning, negative_conditioning)
 
 
+from .sampler_node import YXKSampler
+from .sampler_presets import register_routes
+
+register_routes()
+
+
 NODE_CLASS_MAPPINGS = {
     "JoinStringMulti": JoinStringMulti,
     "CLIPTextEncodePositiveNegative": CLIPTextEncodePositiveNegative,
+    "YXKSampler": YXKSampler,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "JoinStringMulti": "Join String Multi",
     "CLIPTextEncodePositiveNegative": "CLIP Text Encode Positive Negative",
+    "YXKSampler": "KSampler (YX Presets)",
 }
 
 WEB_DIRECTORY = "./web"

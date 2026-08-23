@@ -46,3 +46,13 @@ delimiter = ", "
 - `zero_negative`：开启后忽略负向提示词，并将正向条件同时输出到正面和负面接口。
 
 节点位于 `YXNode/conditioning` 分类中。
+
+### KSampler (YX Presets)
+
+与官方 KSampler 使用相同的采样实现，并在节点底部提供 `创建预设` 和
+`应用预设` 按钮。预设包含种子、生成后控制、步数、CFG、采样器名称、
+调度器和降噪参数。
+
+预设在独立的 YXNode 控制台中管理，可填写名称和备注，也可编辑参数或删除。
+预设数据保存在 ComfyUI 用户目录的 `yxnode/sampler_presets.json`，更新插件时
+不会覆盖已有预设。节点位于 `YXNode/sampling` 分类中。
