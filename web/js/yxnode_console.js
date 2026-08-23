@@ -42,7 +42,7 @@ function installStyles() {
     const style = element("style");
     style.id = "yxnode-console-styles";
     style.textContent = `
-        .yx-console-overlay { position: fixed; inset: 0; z-index: 11000; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.58); font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
+        .yx-console-overlay { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; display: grid; place-items: center; padding: 24px; overflow: hidden; background: rgba(0,0,0,.58); font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
         .yx-console { width: min(920px, 96vw); height: min(650px, 88vh); display: grid; grid-template-columns: 188px minmax(0,1fr); overflow: hidden; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 24px 70px rgba(0,0,0,.42); }
         .yx-console-nav { padding: 20px 12px; border-right: 1px solid var(--border-color, #424242); background: rgba(255,255,255,.025); }
         .yx-console-brand { margin: 0 10px 22px; color: var(--input-text, #f1f1f1); font-size: 15px; font-weight: 700; }
@@ -170,6 +170,9 @@ class YXNodeConsole {
         this.node = null;
         this.mode = "apply";
         this.presets = [];
+        this.host = null;
+        this.hostPosition = "";
+        this.hostPositionChanged = false;
         this.keyHandler = (event) => {
             if (event.key === "Escape") this.close();
         };
@@ -202,7 +205,14 @@ class YXNodeConsole {
         this.main = element("div", "yx-console-main");
         panel.append(nav, this.main);
         this.overlay.append(panel);
-        document.body.append(this.overlay);
+        const canvasElement = app.canvas?.canvas;
+        this.host = canvasElement?.closest(".graph-canvas-container") || canvasElement?.parentElement || document.body;
+        if (this.host !== document.body && getComputedStyle(this.host).position === "static") {
+            this.hostPosition = this.host.style.position;
+            this.host.style.position = "relative";
+            this.hostPositionChanged = true;
+        }
+        this.host.append(this.overlay);
         document.addEventListener("keydown", this.keyHandler);
     }
 
@@ -337,6 +347,12 @@ class YXNodeConsole {
         document.removeEventListener("keydown", this.keyHandler);
         this.overlay?.remove();
         this.overlay = null;
+        if (this.host && this.host !== document.body && this.hostPositionChanged) {
+            this.host.style.position = this.hostPosition;
+        }
+        this.host = null;
+        this.hostPosition = "";
+        this.hostPositionChanged = false;
     }
 }
 
