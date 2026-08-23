@@ -1,0 +1,48 @@
+# ComfyUI-YXNode
+
+一个轻量的 ComfyUI 自定义节点项目，用于收录实用的小型工作流节点。
+
+## 安装
+
+将本项目放入 ComfyUI 的 `custom_nodes` 目录：
+
+```text
+ComfyUI/custom_nodes/ComfyUI-YXNode
+```
+
+然后重启 ComfyUI。
+
+## 已有节点
+
+### Join String Multi
+
+将多个字符串合并为一个字符串，或者输出为字符串列表。
+
+- `inputcount`：设置字符串输入接口的数量，修改后点击 `Update inputs` 更新接口。
+- `string_1...string_x`：需要合并的字符串，所有接口均可不连接。
+- `delimiter`：非空字符串之间使用的分隔符，默认为一个空格。
+- `return_list`：关闭时返回合并后的字符串，开启时返回字符串列表。
+
+空输入会被自动忽略，不会在其前后产生多余的分隔符。例如：
+
+```text
+string_1 = "hello"
+string_2 = ""
+string_3 = "world"
+delimiter = ", "
+
+输出：hello, world
+```
+
+节点位于 ComfyUI 节点菜单的 `YXNode/text` 分类中。
+
+### CLIP Text Encode Positive Negative
+
+使用同一个 CLIP 模型同时编码正向和负向提示词，输出正面条件和负面条件。
+
+- `clip`：用于文本编码的 CLIP 模型。
+- `positive`：正向提示词。
+- `negative`：负向提示词。
+- `zero_negative`：开启后忽略负向提示词，并将正向条件同时输出到正面和负面接口。
+
+节点位于 `YXNode/conditioning` 分类中。
