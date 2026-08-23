@@ -55,4 +55,5 @@ delimiter = ", "
 
 预设在独立的 YXNode 控制台中管理，可填写名称和备注，也可编辑参数或删除。
 预设数据保存在 ComfyUI 用户目录的 `yxnode/sampler_presets.json`，更新插件时
-不会覆盖已有预设。节点位于 `YXNode/sampling` 分类中。
+不会覆盖已有预设。节点额外输出从上游模型加载链识别到的 `model_name` 字符串。
+节点位于 `YXNode/sampling` 分类中。
