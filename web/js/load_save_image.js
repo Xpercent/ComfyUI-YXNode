@@ -4,11 +4,10 @@ const { api } = window.comfyAPI.api;
 const NODE_TYPE = "LoadSaveImage";
 const PATH_UPDATED_EVENT = "yxnode.load-save-image.path-updated";
 
-function canonicalPath(path, annotation) {
-    const clean = String(path || "")
+function canonicalPath(path) {
+    return String(path || "")
         .replace(/\s*\[(?:input|output|temp)\]/gi, "")
         .trim();
-    return `${clean} [${annotation}]`;
 }
 
 function getNode(nodeId) {
@@ -19,8 +18,7 @@ function getNode(nodeId) {
 function setPath(node, path) {
     const widget = node?.widgets?.find((item) => item.name === "load_path");
     if (!widget || typeof path !== "string") return;
-    const annotation = path.match(/\[(input|output|temp)\]/i)?.[1] || "input";
-    const normalized = canonicalPath(path, annotation);
+    const normalized = canonicalPath(path);
     widget.value = normalized;
     widget.callback?.(normalized, app.canvas, node);
     node.graph?.change?.();
@@ -51,7 +49,7 @@ function createFilePicker(node) {
             if (!response.ok) throw new Error(`图像上传失败：${response.status}`);
             const result = await response.json();
             const subfolder = result.subfolder ? `${result.subfolder}/` : "";
-            setPath(node, canonicalPath(`${subfolder}${result.name}`, result.type || "input"));
+            setPath(node, canonicalPath(`${subfolder}${result.name}`));
         } catch (error) {
             window.alert(error.message);
         } finally {

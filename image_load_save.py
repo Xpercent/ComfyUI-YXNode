@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import re
 
 import numpy as np
 import torch
@@ -13,34 +12,37 @@ from server import PromptServer
 
 IMAGE_PATH_UPDATED = "yxnode.load-save-image.path-updated"
 IMAGE_EXTENSIONS = ["png", "jpg", "webp"]
-ANNOTATION_PATTERN = re.compile(r"\s*\[(?:input|output|temp)\]", re.IGNORECASE)
-
-
-def canonical_path(path_value: str, annotation: str | None = None) -> str:
-    value = str(path_value or "").strip()
-    value = ANNOTATION_PATTERN.sub("", value).strip()
-    if annotation:
-        value = f"{value} [{annotation}]"
-    return value
-
-
-def _as_path(path_value: str) -> str:
-    path_value = canonical_path(path_value)
+def _as_path(path_value: str) -> tuple[str, str, str, str]:
+    path_value = str(path_value or "").strip()
     if not path_value:
         raise ValueError("加载图像路径不能为空。")
 
-    # Annotated paths use ComfyUI's input/output directories and retain portability.
     if path_value.endswith(("[input]", "[output]", "[temp]")):
-        return folder_paths.get_annotated_filepath(path_value)
+        name, base_dir = folder_paths.annotated_filepath(path_value)
+        source_type = path_value.rsplit("[", 1)[1][:-1]
+        subfolder = os.path.dirname(name).replace("\\", "/")
+        return folder_paths.get_annotated_filepath(path_value), os.path.basename(name), subfolder, source_type
 
-    # Absolute paths are useful for manually edited paths. They remain local-only.
     if os.path.isabs(path_value):
-        return os.path.abspath(path_value)
-    return folder_paths.get_annotated_filepath(path_value)
+        return os.path.abspath(path_value), os.path.basename(path_value), "", ""
+
+    # Plain paths match the way official LoadImage stores its image widget value.
+    candidates = (
+        (folder_paths.get_output_directory(), "output"),
+        (folder_paths.get_input_directory(), "input"),
+        (folder_paths.get_temp_directory(), "temp"),
+    )
+    for base_dir, source_type in candidates:
+        candidate = os.path.abspath(os.path.join(base_dir, path_value))
+        if folder_paths.is_within_directory(base_dir, candidate) and os.path.isfile(candidate):
+            relative = os.path.relpath(candidate, base_dir).replace(os.sep, "/")
+            subfolder = os.path.dirname(relative).replace("\\", "/")
+            return candidate, os.path.basename(relative), subfolder, source_type
+    return folder_paths.get_annotated_filepath(path_value), os.path.basename(path_value), "", "input"
 
 
 def _load_image(path_value: str) -> torch.Tensor:
-    image_path = _as_path(path_value)
+    image_path, _, _, _ = _as_path(path_value)
     if not os.path.isfile(image_path):
         raise ValueError(f"找不到图像文件：{path_value}")
 
@@ -79,6 +81,7 @@ def _save_images(images: torch.Tensor, filename_prefix: str, extension: str) -> 
         height,
     )
 
+    saved_images = []
     last_path = None
     for batch_number, image in enumerate(images):
         array = (255.0 * image.cpu().numpy()).clip(0, 255).astype(np.uint8)
@@ -92,10 +95,17 @@ def _save_images(images: torch.Tensor, filename_prefix: str, extension: str) -> 
         elif extension == "png":
             save_kwargs["compress_level"] = 4
         pil_image.save(file_path, **save_kwargs)
-        last_path = f"{subfolder}/{file_name}" if subfolder else file_name
+        relative_name = f"{subfolder}/{file_name}" if subfolder else file_name
+        saved_images.append({"filename": file_name, "subfolder": subfolder, "type": "output"})
+        last_path = relative_name
         counter += 1
 
-    return canonical_path(last_path, "output")
+    return last_path, saved_images
+
+
+def _image_ui(path_value: str) -> list[dict]:
+    _, filename, subfolder, source_type = _as_path(path_value)
+    return [{"filename": filename, "subfolder": subfolder, "type": source_type or "input"}]
 
 
 class LoadSaveImage:
@@ -110,7 +120,7 @@ class LoadSaveImage:
                 "extension": (IMAGE_EXTENSIONS, {"default": "png"}),
                 "load_path": (
                     "STRING",
-                    {"default": "", "multiline": False},
+                    {"default": "", "multiline": False, "image_upload": True},
                 ),
             },
             "optional": {
@@ -137,12 +147,12 @@ class LoadSaveImage:
         unique_id=None,
     ):
         if image is not None:
-            updated_path = _save_images(image, filename_prefix, extension)
+            updated_path, saved_images = _save_images(image, filename_prefix, extension)
             if unique_id is not None:
                 PromptServer.instance.send_sync(
                     IMAGE_PATH_UPDATED,
                     {"node_id": str(unique_id), "path": updated_path},
                 )
-            return (image,)
+            return {"ui": {"images": saved_images}, "result": (image,)}
 
-        return (_load_image(load_path),)
+        return {"ui": {"images": _image_ui(load_path)}, "result": (_load_image(load_path),)}
