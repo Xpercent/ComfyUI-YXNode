@@ -89,6 +89,7 @@ class CLIPTextEncodePositiveNegative:
 from .sampler_node import YXKSampler
 from .sampler_presets import register_routes
 from .text_passthrough import PersistentTextPassthrough
+from .image_load_save import LoadSaveImage
 
 register_routes()
 
@@ -98,6 +99,7 @@ NODE_CLASS_MAPPINGS = {
     "CLIPTextEncodePositiveNegative": CLIPTextEncodePositiveNegative,
     "YXKSampler": YXKSampler,
     "PersistentTextPassthrough": PersistentTextPassthrough,
+    "LoadSaveImage": LoadSaveImage,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -105,6 +107,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "CLIPTextEncodePositiveNegative": "CLIP Text Encode Positive Negative",
     "YXKSampler": "KSampler (YX Presets)",
     "PersistentTextPassthrough": "Persistent Text Passthrough",
+    "LoadSaveImage": "Load Save Image",
 }
 
 WEB_DIRECTORY = "./web"
