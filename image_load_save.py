@@ -131,8 +131,8 @@ class LoadSaveImage:
             },
         }
 
-    RETURN_TYPES = ("IMAGE",)
-    RETURN_NAMES = ("image",)
+    RETURN_TYPES = ("IMAGE", "STRING")
+    RETURN_NAMES = ("image", "load_path")
     OUTPUT_NODE = True
     FUNCTION = "load_save"
     CATEGORY = "YXNode/image"
@@ -153,6 +153,9 @@ class LoadSaveImage:
                     IMAGE_PATH_UPDATED,
                     {"node_id": str(unique_id), "path": updated_path},
                 )
-            return {"ui": {"images": saved_images}, "result": (image,)}
+            return {"ui": {"images": saved_images}, "result": (image, updated_path)}
 
-        return {"ui": {"images": _image_ui(load_path)}, "result": (_load_image(load_path),)}
+        return {
+            "ui": {"images": _image_ui(load_path)},
+            "result": (_load_image(load_path), load_path),
+        }
