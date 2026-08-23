@@ -298,7 +298,8 @@ class YXNodeConsole {
         cancel.type = "button";
         cancel.addEventListener("click", () => preset || this.mode === "apply" ? this.renderPresets() : this.close());
         const save = element("button", "yx-button primary", "保存");
-        save.type = "submit";
+        save.type = "button";
+        save.addEventListener("click", () => form.requestSubmit());
         this.footer.append(cancel, save);
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
