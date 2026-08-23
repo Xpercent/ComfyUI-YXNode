@@ -10,6 +10,49 @@ function canonicalPath(path) {
         .trim();
 }
 
+function previewParts(path) {
+    const clean = canonicalPath(path);
+    const slash = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
+    if (slash < 0) return { filename: clean, subfolder: "" };
+    return {
+        filename: clean.slice(slash + 1),
+        subfolder: clean.slice(0, slash).replaceAll("\\", "/"),
+    };
+}
+
+function restorePreview(node) {
+    const path = node?.widgets?.find((item) => item.name === "load_path")?.value;
+    if (!path || /^([a-z]+:)?[\\/]/i.test(path)) return;
+    const { filename, subfolder } = previewParts(path);
+    if (!filename) return;
+
+    const types = ["output", "input", "temp"];
+    let index = 0;
+    const image = new Image();
+    const tryNext = () => {
+        if (index >= types.length) {
+            node.imgs = undefined;
+            node.setDirtyCanvas?.(true, true);
+            return;
+        }
+        const type = types[index++];
+        const query = new URLSearchParams({
+            filename,
+            subfolder,
+            type,
+            rand: String(Date.now()),
+        });
+        image.src = api.apiURL(`/view?${query.toString()}`);
+    };
+    image.onload = () => {
+        node.imgs = [image];
+        node.imageIndex = null;
+        node.setDirtyCanvas?.(true, true);
+    };
+    image.onerror = tryNext;
+    tryNext();
+}
+
 function getNode(nodeId) {
     const numericId = Number(nodeId);
     return app.graph?.getNodeById?.(Number.isNaN(numericId) ? nodeId : numericId);
@@ -21,6 +64,7 @@ function setPath(node, path) {
     const normalized = canonicalPath(path);
     widget.value = normalized;
     widget.callback?.(normalized, app.canvas, node);
+    restorePreview(node);
     node.graph?.change?.();
     node.setDirtyCanvas?.(true, true);
 }
@@ -76,6 +120,12 @@ app.registerExtension({
                 Math.max(this.size[0], 310),
                 Math.max(this.size[1], 190),
             ]);
+        };
+
+        const originalOnConfigure = nodeType.prototype.onConfigure;
+        nodeType.prototype.onConfigure = function () {
+            originalOnConfigure?.apply(this, arguments);
+            setTimeout(() => restorePreview(this), 0);
         };
     },
 });
