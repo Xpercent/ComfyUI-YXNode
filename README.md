@@ -57,3 +57,11 @@ delimiter = ", "
 预设数据保存在 ComfyUI 用户目录的 `yxnode/sampler_presets.json`，更新插件时
 不会覆盖已有预设。节点额外输出从上游模型加载链识别到的 `model_name` 字符串。
 节点位于 `YXNode/sampling` 分类中。
+
+### Persistent Text Passthrough
+
+提供始终可见的多行文本框，以及独立的 `STRING` 输入和输出接口。未连接输入时
+输出文本框内容；连接输入后输出上游文本，并在执行时将该文本回写到文本框。
+保存工作流或复制节点时，最近一次接收的文本会随节点保留。
+
+节点位于 `YXNode/text` 分类中。

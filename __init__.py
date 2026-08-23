@@ -88,6 +88,7 @@ class CLIPTextEncodePositiveNegative:
 
 from .sampler_node import YXKSampler
 from .sampler_presets import register_routes
+from .text_passthrough import PersistentTextPassthrough
 
 register_routes()
 
@@ -96,12 +97,14 @@ NODE_CLASS_MAPPINGS = {
     "JoinStringMulti": JoinStringMulti,
     "CLIPTextEncodePositiveNegative": CLIPTextEncodePositiveNegative,
     "YXKSampler": YXKSampler,
+    "PersistentTextPassthrough": PersistentTextPassthrough,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "JoinStringMulti": "Join String Multi",
     "CLIPTextEncodePositiveNegative": "CLIP Text Encode Positive Negative",
     "YXKSampler": "KSampler (YX Presets)",
+    "PersistentTextPassthrough": "Persistent Text Passthrough",
 }
 
 WEB_DIRECTORY = "./web"
