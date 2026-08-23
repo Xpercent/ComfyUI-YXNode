@@ -155,7 +155,13 @@ class LoadSaveImage:
                 )
             return {"ui": {"images": saved_images}, "result": (image, updated_path)}
 
+        loaded_image = _load_image(load_path)
+        if unique_id is not None:
+            PromptServer.instance.send_sync(
+                IMAGE_PATH_UPDATED,
+                {"node_id": str(unique_id), "path": load_path},
+            )
         return {
             "ui": {"images": _image_ui(load_path)},
-            "result": (_load_image(load_path), load_path),
+            "result": (loaded_image, load_path),
         }
