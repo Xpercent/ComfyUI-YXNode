@@ -28,6 +28,7 @@ class PersistentTextPassthrough:
 
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("string",)
+    OUTPUT_NODE = True
     FUNCTION = "passthrough"
     CATEGORY = "YXNode/text"
     DESCRIPTION = "Passes text through and keeps the last connected value in a persistent multiline editor."
