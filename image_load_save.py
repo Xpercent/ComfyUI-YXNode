@@ -324,3 +324,30 @@ class LoadSaveImage(_OfficialSaveImage, _OfficialLoadImage):
         with open(image_path, "rb") as f:
             m.update(f.read())
         return m.digest().hex()
+
+    @classmethod
+    def VALIDATE_INPUTS(
+        cls,
+        filename_prefix="ComfyUI",
+        load_path=None,
+        image=None,
+        input_types=None,
+        **_kwargs,
+    ):
+        linked_inputs = input_types or {}
+        if image is not None or "image" in linked_inputs:
+            return True
+
+        # Linked values are unavailable during prompt validation. Their STRING
+        # type and upstream node are validated separately by ComfyUI.
+        if "load_path" in linked_inputs:
+            return True
+
+        try:
+            image_path, _, _ = _path_details(load_path)
+        except (TypeError, ValueError) as error:
+            return str(error)
+
+        if not os.path.isfile(image_path):
+            return f"Invalid image file: {load_path}"
+        return True

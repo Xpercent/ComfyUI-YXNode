@@ -113,6 +113,11 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "RegexText": "Regex Text",
 }
 
+# Keep node-source badges/grouping stable even when this package is imported by
+# a launcher before ComfyUI's custom-node loader attaches its module metadata.
+for node_class in NODE_CLASS_MAPPINGS.values():
+    node_class.RELATIVE_PYTHON_MODULE = "custom_nodes.ComfyUI-YXNode"
+
 WEB_DIRECTORY = "./web"
 
 __all__ = [
