@@ -48,10 +48,10 @@ function installStyles() {
         .yx-console-brand { margin: 0 10px 22px; color: var(--input-text, #f1f1f1); font-size: 15px; font-weight: 700; }
         .yx-console-nav button { width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--descrip-text, #b7b7b7); text-align: left; cursor: pointer; }
         .yx-console-nav button.active { background: var(--comfy-input-bg, #343434); color: var(--input-text, #fff); }
-        .yx-console-main { min-width: 0; display: flex; flex-direction: column; }
+        .yx-console-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
         .yx-console-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--border-color, #424242); }
         .yx-console-title { margin: 0; font-size: 17px; letter-spacing: 0; }
-        .yx-console-content { min-height: 0; flex: 1; overflow: auto; padding: 22px; }
+        .yx-console-content { min-width: 0; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 22px; }
         .yx-form { max-width: 620px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
         .yx-field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
         .yx-field.full { grid-column: 1 / -1; }
@@ -205,6 +205,7 @@ class YXNodeConsole {
         this.main = element("div", "yx-console-main");
         panel.append(nav, this.main);
         this.overlay.append(panel);
+        this.overlay.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
         const canvasElement = app.canvas?.canvas;
         this.host = canvasElement?.closest(".graph-canvas-container") || canvasElement?.parentElement || document.body;
         if (this.host !== document.body && getComputedStyle(this.host).position === "static") {
