@@ -22,7 +22,7 @@ class RegexText:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("string",)
     FUNCTION = "replace"
-    CATEGORY = "YXNode/text"
+    CATEGORY = "YXNode"
     DESCRIPTION = "Removes every substring matched by the regular expression."
 
     def replace(self, text, regex):

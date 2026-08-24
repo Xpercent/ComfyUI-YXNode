@@ -152,7 +152,7 @@ class YXKSampler:
     RETURN_TYPES = ("LATENT", "STRING")
     RETURN_NAMES = ("latent", "model_name")
     FUNCTION = "sample"
-    CATEGORY = "YXNode/sampling"
+    CATEGORY = "YXNode"
     DESCRIPTION = "Official KSampler behavior with reusable YXNode presets."
 
     def sample(

@@ -30,7 +30,7 @@ class PersistentTextPassthrough:
     RETURN_NAMES = ("string",)
     OUTPUT_NODE = True
     FUNCTION = "passthrough"
-    CATEGORY = "YXNode/text"
+    CATEGORY = "YXNode"
     DESCRIPTION = "Passes text through and keeps the last connected value in a persistent multiline editor."
 
     def passthrough(self, text="", input=None, unique_id=None):

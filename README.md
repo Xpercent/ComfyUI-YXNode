@@ -34,7 +34,7 @@ delimiter = ", "
 输出：hello, world
 ```
 
-节点位于 ComfyUI 节点菜单的 `YXNode/text` 分类中。
+节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ### CLIP Text Encode Positive Negative
 
@@ -45,7 +45,7 @@ delimiter = ", "
 - `negative`：负向提示词。
 - `zero_negative`：开启后忽略负向提示词，并将正向条件同时输出到正面和负面接口。
 
-节点位于 `YXNode/conditioning` 分类中。
+节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ### KSampler (YX Presets)
 
@@ -56,7 +56,7 @@ delimiter = ", "
 预设在独立的 YXNode 控制台中管理，可填写名称和备注，也可编辑参数或删除。
 预设数据保存在 ComfyUI 用户目录的 `yxnode/sampler_presets.json`，更新插件时
 不会覆盖已有预设。节点额外输出从上游模型加载链识别到的 `model_name` 字符串。
-节点位于 `YXNode/sampling` 分类中。
+节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ### Persistent Text Passthrough
 
@@ -64,7 +64,7 @@ delimiter = ", "
 输出文本框内容；连接输入后输出上游文本，并在执行时将该文本回写到文本框。
 保存工作流或复制节点时，最近一次接收的文本会随节点保留。
 
-节点位于 `YXNode/text` 分类中。
+节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ### Load Save Image
 
@@ -72,13 +72,13 @@ delimiter = ", "
 元数据和压缩方式保存到 ComfyUI 输出目录，并将实际保存路径写回节点；没有输入
 连接时，则以官方 Load Image 的加载逻辑读取节点中的可编辑路径。
 `选择图像` 按钮会将本地图像上传到 ComfyUI 输入目录并更新路径。
-路径使用 ComfyUI 的 `[input]` / `[output]` 标记区分来源；节点预览使用官方
-`ui.images` 协议和 `/view` 接口。节点额外输出当前 `load_path` 字符串。
+路径会在执行后回写为实际文件的绝对路径，不附加内部目录标记；节点预览使用
+官方 `ui.images` 协议和 `/view` 接口。节点额外输出当前 `load_path` 字符串。
 通过连线传入的新路径会在执行成功后回写到节点，复制节点时会保留该路径。
 
-节点位于 `YXNode/image` 分类中。
+节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ### Regex Text
 
-输入字符串和正则表达式，删除所有匹配内容后输出字符串。节点位于
-`YXNode/text` 分类中。
+输入字符串和正则表达式，删除所有匹配内容后输出字符串。节点位于 ComfyUI
+节点菜单的 `YXNode` 分类中。

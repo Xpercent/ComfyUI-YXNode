@@ -4,17 +4,23 @@ const { api } = window.comfyAPI.api;
 const NODE_TYPE = "LoadSaveImage";
 const PATH_UPDATED_EVENT = "yxnode.load-save-image.path-updated";
 const LEGACY_EXTENSIONS = new Set(["png", "jpg", "webp"]);
+const YX_NODE_TYPES = new Set([
+    "JoinStringMulti",
+    "CLIPTextEncodePositiveNegative",
+    "YXKSampler",
+    "PersistentTextPassthrough",
+    "LoadSaveImage",
+    "RegexText",
+]);
 
 function pathPreview(path) {
-    const value = String(path || "").trim();
-    const match = value.match(/^(.*?)\s+\[(input|output|temp)\]$/i);
-    const clean = (match?.[1] || value).replaceAll("\\", "/");
+    const clean = String(path || "").trim().replaceAll("\\", "/");
     if (!clean || /^([a-z]+:)?\//i.test(clean)) return null;
     const slash = clean.lastIndexOf("/");
     return {
         filename: slash < 0 ? clean : clean.slice(slash + 1),
         subfolder: slash < 0 ? "" : clean.slice(0, slash),
-        type: match?.[2]?.toLowerCase() || null,
+        type: null,
     };
 }
 
@@ -96,7 +102,7 @@ function createFilePicker(node) {
             const relative = result.subfolder
                 ? `${result.subfolder}/${result.name}`
                 : result.name;
-            setPath(node, `${relative} [input]`, {
+            setPath(node, relative, {
                 filename: result.name,
                 subfolder: result.subfolder || "",
                 type: "input",
@@ -113,6 +119,10 @@ function createFilePicker(node) {
 app.registerExtension({
     name: "YXNode.LoadSaveImage",
     async beforeRegisterNodeDef(nodeType, nodeData) {
+        if (YX_NODE_TYPES.has(nodeData.name)) {
+            nodeData.python_module = "nodes";
+            nodeData.category = "YXNode";
+        }
         if (nodeData.name !== NODE_TYPE) return;
 
         const originalOnNodeCreated = nodeType.prototype.onNodeCreated;

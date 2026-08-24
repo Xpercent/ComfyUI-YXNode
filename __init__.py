@@ -19,7 +19,7 @@ class JoinStringMulti:
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("string",)
     FUNCTION = "combine"
-    CATEGORY = "YXNode/text"
+    CATEGORY = "YXNode"
     DESCRIPTION = """
 Creates a single string, or a list of strings, from multiple input strings.
 Set the number of inputs with **inputcount**, then click **Update inputs**.
@@ -66,7 +66,7 @@ class CLIPTextEncodePositiveNegative:
     RETURN_TYPES = ("CONDITIONING", "CONDITIONING")
     RETURN_NAMES = ("positive", "negative")
     FUNCTION = "encode"
-    CATEGORY = "YXNode/conditioning"
+    CATEGORY = "YXNode"
     DESCRIPTION = "Encodes positive and negative prompts with one CLIP model. When zero_negative is enabled, the positive conditioning is also used as the negative conditioning."
 
     def encode(self, clip, positive, negative, zero_negative):
@@ -113,10 +113,9 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "RegexText": "Regex Text",
 }
 
-# Keep node-source badges/grouping stable even when this package is imported by
-# a launcher before ComfyUI's custom-node loader attaches its module metadata.
+# Present the complete node pack in one ComfyUI > YXNode group.
 for node_class in NODE_CLASS_MAPPINGS.values():
-    node_class.RELATIVE_PYTHON_MODULE = "custom_nodes.ComfyUI-YXNode"
+    node_class.RELATIVE_PYTHON_MODULE = "nodes"
 
 WEB_DIRECTORY = "./web"
 

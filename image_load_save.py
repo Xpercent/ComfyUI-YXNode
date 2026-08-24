@@ -18,16 +18,6 @@ from server import PromptServer
 
 
 IMAGE_PATH_UPDATED = "yxnode.load-save-image.path-updated"
-PATH_ANNOTATIONS = {"input", "output", "temp"}
-
-
-def _annotation(path_value: str) -> tuple[str, str | None]:
-    value = str(path_value or "").strip()
-    for source_type in PATH_ANNOTATIONS:
-        suffix = f" [{source_type}]"
-        if value.lower().endswith(suffix):
-            return value[: -len(suffix)].strip(), source_type
-    return value, None
 
 
 def _source_directories() -> tuple[tuple[str, str], ...]:
@@ -40,7 +30,7 @@ def _source_directories() -> tuple[tuple[str, str], ...]:
 
 def _path_details(path_value: str) -> tuple[str, str, dict | None]:
     """Resolve a path and retain enough information for ComfyUI's /view route."""
-    raw_path, annotation = _annotation(path_value)
+    raw_path = str(path_value or "").strip()
     if not raw_path:
         raise ValueError("Image path cannot be empty when no image is connected.")
 
@@ -50,31 +40,20 @@ def _path_details(path_value: str) -> tuple[str, str, dict | None]:
             if folder_paths.is_within_directory(base_dir, image_path):
                 relative = os.path.relpath(image_path, base_dir).replace(os.sep, "/")
                 subfolder = os.path.dirname(relative).replace("\\", "/")
-                normalized = f"{relative} [{source_type}]"
-                return image_path, normalized, {
+                return image_path, image_path, {
                     "filename": os.path.basename(relative),
                     "subfolder": subfolder,
                     "type": source_type,
                 }
         return image_path, image_path, None
 
-    if annotation is not None:
-        annotated_path = f"{raw_path} [{annotation}]"
-        image_path = folder_paths.get_annotated_filepath(annotated_path)
-        relative = raw_path.replace("\\", "/")
-        return image_path, f"{relative} [{annotation}]", {
-            "filename": os.path.basename(relative),
-            "subfolder": os.path.dirname(relative).replace("\\", "/"),
-            "type": annotation,
-        }
-
-    # Official LoadImage treats an unannotated value as input. The fallback to
-    # output/temp keeps workflows made with earlier YXNode releases loadable.
+    # Plain paths follow official LoadImage's input-first behavior. Output and
+    # temp are fallbacks for workflows created by older YXNode releases.
     for base_dir, source_type in _source_directories():
         image_path = folder_paths.get_annotated_filepath(raw_path, base_dir)
         if os.path.isfile(image_path):
             relative = raw_path.replace("\\", "/")
-            return image_path, f"{relative} [{source_type}]", {
+            return image_path, image_path, {
                 "filename": os.path.basename(relative),
                 "subfolder": os.path.dirname(relative).replace("\\", "/"),
                 "type": source_type,
@@ -82,7 +61,7 @@ def _path_details(path_value: str) -> tuple[str, str, dict | None]:
 
     image_path = folder_paths.get_annotated_filepath(raw_path)
     relative = raw_path.replace("\\", "/")
-    return image_path, f"{relative} [input]", {
+    return image_path, image_path, {
         "filename": os.path.basename(relative),
         "subfolder": os.path.dirname(relative).replace("\\", "/"),
         "type": "input",
@@ -262,7 +241,7 @@ class LoadSaveImage(_OfficialSaveImage, _OfficialLoadImage):
     RETURN_NAMES = ("image", "load_path")
     FUNCTION = "load_save"
     OUTPUT_NODE = True
-    CATEGORY = "YXNode/image"
+    CATEGORY = "YXNode"
     DESCRIPTION = "Saves a connected image with the official SaveImage behavior, or loads load_path with the official LoadImage behavior."
 
     @staticmethod
@@ -295,7 +274,7 @@ class LoadSaveImage(_OfficialSaveImage, _OfficialLoadImage):
                 if preview and preview["subfolder"]
                 else preview["filename"]
             )
-            actual_path = f"{relative_path.replace(os.sep, '/')} [output]"
+            actual_path = os.path.abspath(os.path.join(self.output_dir, relative_path))
             self._send_path_update(unique_id, actual_path, preview)
             return {
                 "ui": {"images": results, "load_path": [actual_path]},
