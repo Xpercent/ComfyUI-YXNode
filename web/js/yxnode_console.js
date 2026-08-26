@@ -68,16 +68,17 @@ function installStyles() {
         .yx-empty, .yx-error { padding: 50px 16px; text-align: center; color: var(--descrip-text, #aaa); }
         .yx-error { color: #e07b7b; }
 
-        .yx-wp-node { padding: 14px 0; border-top: 1px solid var(--border-color, #3e3e3e); }
+        .yx-wp-node { padding: 16px 0; border-top: 1px solid var(--border-color, #3e3e3e); }
         .yx-wp-node:first-of-type { border-top: 0; }
-        .yx-wp-node-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+        .yx-wp-node-title { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
         .yx-wp-node-title strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
         .yx-wp-node-title span { flex: 0 0 auto; color: var(--descrip-text, #929292); font-size: 11px; }
-        .yx-wp-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px 14px; }
-        .yx-wp-field { min-width: 0; display: grid; grid-template-columns: 18px minmax(0,1fr) minmax(60px,1fr); align-items: center; gap: 8px; min-height: 30px; color: var(--input-text, #ddd); font-size: 13px; cursor: pointer; }
+        .yx-wp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap: 8px; }
+        .yx-wp-field { min-width: 0; display: grid; grid-template-columns: 18px minmax(0,1fr) minmax(60px,.7fr); align-items: center; gap: 9px; min-height: 40px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-color, #3e3e3e); border-radius: 5px; background: var(--comfy-input-bg, #191919); color: var(--input-text, #ddd); font-size: 13px; cursor: pointer; }
+        .yx-wp-field:hover { border-color: #555; }
         .yx-wp-field span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .yx-wp-field-value { color: var(--descrip-text, #999); text-align: right; }
-        .yx-wp-field input { margin: 0; accent-color: #4e9b6d; }
+        .yx-wp-field input { width: 15px; height: 15px; margin: 0; accent-color: #4e9b6d; }
         .yx-wp-warning { margin: 0 0 14px; border-left: 3px solid #c28b42; padding: 9px 11px; background: rgba(194,139,66,.09); color: #ddb77c; font-size: 12px; line-height: 1.5; }
 
         @media (max-width: 680px) {
@@ -368,7 +369,7 @@ class YXNodeConsole {
             const title = element("div", "yx-wp-node-title");
             title.append(
                 element("strong", "", nodeTitle(node)),
-                element("span", "", `${node.type} · #${node.id}`),
+                element("span", "", `${node.type} #${node.id}`),
             );
             section.append(title);
             const fields = element("div", "yx-wp-fields");
