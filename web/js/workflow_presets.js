@@ -244,76 +244,47 @@ function runGraphChange(controller, action) {
 }
 
 function syncCustomTextArea(node, value) {
-    const isPassthrough = node.type === "DanbooruTextPassthrough";
-    const isAdvanced = node.type === "DanbooruTextAdvanced";
-    if (!isPassthrough && !isAdvanced || typeof value !== "string") return;
-    const roots = [];
-    for (const widget of node.widgets || []) {
-        if (!widget.element) continue;
-        // addDOMWidget stores the visible editor under a named widget. Some
-        // ComfyUI versions expose only that widget element, while others also
-        // expose the container on the hidden text widget.
-        if (
-            (isAdvanced && (widget.name === "danbooru_text_advanced_ui" || widget.name === "text")) ||
-            (isPassthrough && (widget.name === "db_pt_ui" || widget.name === "prompt_text" || widget.name === "text")) ||
-            widget.name === "danbooru_text_advanced_ui"
-        ) {
-            roots.push(widget.element);
-        }
-    }
-    // Keep compatibility with older/custom DOM widget implementations that do
-    // not retain a predictable widget name.
-    if (!roots.length) {
-        for (const widget of node.widgets || []) {
-            if (widget.element) roots.push(widget.element);
-        }
-    }
-    const textareas = roots.flatMap((root) =>
-        root.matches?.("textarea") ? [root] : [...(root.querySelectorAll?.("textarea") || [])],
+    if (typeof value !== "string") return;
+    const target = customTextareas(node).find((item) =>
+        String(item.placeholder || "").includes("在此输入或编辑"),
     );
-    const target =
-        textareas.find((item) => {
-            const placeholder = String(item.placeholder || "");
-            return isAdvanced
-                ? placeholder.includes("在此输入或编辑 tag")
-                : placeholder.includes("在此输入或编辑");
-        }) ||
-        textareas.at(-1);
-    if (!target) return;
-    if (target.value !== value) {
-        target.value = value;
-        target.dispatchEvent(new Event("input", { bubbles: true }));
-        target.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    setElementValue(target, value);
 }
 
 function readCustomTextArea(node) {
-    if (node?.type !== "DanbooruTextAdvanced" && node?.type !== "DanbooruTextPassthrough") return undefined;
-    const roots = (node.widgets || [])
-        .filter((widget) => widget.element)
+    return customTextareas(node).find((item) =>
+        String(item.placeholder || "").includes("在此输入或编辑"),
+    )?.value;
+}
+
+function customTextareas(node) {
+    if (node?.type !== "DanbooruTextAdvanced" && node?.type !== "DanbooruTextPassthrough") return [];
+    const preferred = node.type === "DanbooruTextAdvanced"
+        ? new Set(["danbooru_text_advanced_ui", "text"])
+        : new Set(["db_pt_ui", "prompt_text", "text"]);
+    let roots = (node.widgets || [])
+        .filter((widget) => widget.element && preferred.has(widget.name))
         .map((widget) => widget.element);
-    const textareas = roots.flatMap((root) =>
+    if (!roots.length) roots = (node.widgets || []).filter((widget) => widget.element).map((widget) => widget.element);
+    return roots.flatMap((root) =>
         root.matches?.("textarea") ? [root] : [...(root.querySelectorAll?.("textarea") || [])],
     );
-    const target = textareas.find((item) => {
-        const placeholder = String(item.placeholder || "");
-        return placeholder.includes("在此输入或编辑");
-    });
-    return target ? target.value : undefined;
+}
+
+function setElementValue(element, value) {
+    if (!element || element.value === value) return;
+    element.value = value;
+    element.dispatchEvent(new Event("input", { bubbles: true }));
+    element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
 function syncWidgetElement(widget, value) {
-    const element = widget?.element;
-    if (!element || typeof value !== "string") return;
+    if (typeof value !== "string" || !widget?.element) return;
+    const element = widget.element;
     const controls = element.matches?.("input, textarea")
         ? [element]
         : [...(element.querySelectorAll?.("input, textarea") || [])];
-    for (const control of controls) {
-        if (control.value === value) continue;
-        control.value = value;
-        control.dispatchEvent(new Event("input", { bubbles: true }));
-        control.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    controls.forEach((control) => setElementValue(control, value));
 }
 
 function syncPresetWidget(node) {
