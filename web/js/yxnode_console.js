@@ -32,6 +32,25 @@ function iconButton(icon, title, action) {
     return button;
 }
 
+async function copyText(text) {
+    try {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return;
+        }
+    } catch (error) {
+        // Fall through for browsers that block Clipboard API on non-secure origins.
+    }
+    const textarea = element("textarea");
+    textarea.value = text;
+    textarea.style.cssText = "position:fixed;left:-9999px;top:0";
+    document.body.append(textarea);
+    textarea.select();
+    const copied = document.execCommand("copy");
+    textarea.remove();
+    if (!copied) throw new Error("Copy failed");
+}
+
 function installStyles() {
     if (document.getElementById("yxnode-console-styles")) return;
     const style = element("style");
@@ -74,11 +93,11 @@ function installStyles() {
         .yx-wp-node-title strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
         .yx-wp-node-title span { flex: 0 0 auto; color: var(--descrip-text, #929292); font-size: 11px; }
         .yx-wp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px,1fr)); gap: 8px; }
-        .yx-wp-field { min-width: 0; display: grid; grid-template-columns: 18px minmax(0,1fr) minmax(60px,.7fr); align-items: center; gap: 9px; min-height: 40px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-color, #3e3e3e); border-radius: 5px; background: var(--comfy-input-bg, #191919); color: var(--input-text, #ddd); font-size: 13px; cursor: pointer; }
-        .yx-wp-field:hover { border-color: #555; }
+        .yx-wp-field { width: 100%; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) minmax(60px,.7fr); align-items: center; gap: 12px; min-height: 40px; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--border-color, #3e3e3e); border-radius: 5px; background: var(--comfy-input-bg, #191919); color: var(--input-text, #ddd); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+        .yx-wp-field:hover, .yx-wp-field:focus-visible { border-color: #666; outline: none; }
+        .yx-wp-field.copied { border-color: #4e9b6d; }
         .yx-wp-field span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .yx-wp-field-value { color: var(--descrip-text, #999); text-align: right; }
-        .yx-wp-field input { width: 15px; height: 15px; margin: 0; accent-color: #4e9b6d; }
         .yx-wp-warning { margin: 0 0 14px; border-left: 3px solid #c28b42; padding: 9px 11px; background: rgba(194,139,66,.09); color: #ddb77c; font-size: 12px; line-height: 1.5; }
 
         @media (max-width: 680px) {
@@ -375,23 +394,29 @@ class YXNodeConsole {
             const fields = element("div", "yx-wp-fields");
             const existingWidgets = existingByNode.get(String(node.id));
             for (const descriptor of descriptors) {
-                const label = element("label", "yx-wp-field");
-                const checkbox = element("input");
-                checkbox.type = "checkbox";
+                const field = element("button", "yx-wp-field");
+                field.type = "button";
                 const storedWidget = existingWidgets?.get(descriptor.key);
-                checkbox.checked = existingWidgets ? Boolean(storedWidget) : true;
                 const display = descriptor.ownerName
                     ? `${descriptor.label} (${descriptor.ownerName})`
                     : descriptor.label;
                 const value = String(storedWidget ? storedWidget.value : descriptor.widget.value);
-                label.append(
-                    checkbox,
+                field.append(
                     element("span", "yx-wp-field-name", display),
                     element("span", "yx-wp-field-value", value),
                 );
-                label.title = `${descriptor.name}: ${value}`;
-                fields.append(label);
-                rows.push({ node, descriptor, checkbox, storedWidget });
+                field.title = `点击复制参数值：${value}`;
+                field.addEventListener("click", async () => {
+                    try {
+                        await copyText(value);
+                        field.classList.add("copied");
+                        setTimeout(() => field.classList.remove("copied"), 600);
+                    } catch (error) {
+                        window.alert("复制参数值失败。");
+                    }
+                });
+                fields.append(field);
+                rows.push({ node, descriptor, storedWidget });
             }
             section.append(fields);
             this.content.append(section);
@@ -415,8 +440,8 @@ class YXNodeConsole {
                 const state = ensureWorkflowState(graph);
                 const collision = state.presets.find((item) => item.name === name && item !== preset);
                 if (collision) throw new Error("已经存在同名预设。");
-                const chosen = rows.filter((row) => row.checkbox.checked);
-                if (!chosen.length) throw new Error("请至少勾选一个参数。");
+                const chosen = rows;
+                if (!chosen.length) throw new Error("当前没有可保存的参数。");
 
                 const grouped = new Map();
                 for (const row of chosen) {
