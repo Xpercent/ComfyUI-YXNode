@@ -38,7 +38,7 @@ function installStyles() {
     style.id = "yxnode-console-styles";
     style.textContent = `
         .yx-console-overlay { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; overflow: hidden; pointer-events: none; font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
-        .yx-console { position: absolute; width: min(760px, calc(100% - 24px)); height: min(670px, calc(100% - 24px)); overflow: hidden; pointer-events: auto; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 18px 54px rgba(0,0,0,.48); }
+        .yx-console { position: absolute; width: min(760px, calc(100% - 24px)); height: min(670px, calc(100% - 24px)); min-width: min(360px, calc(100% - 16px)); min-height: min(260px, calc(100% - 16px)); max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: hidden; resize: both; pointer-events: auto; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 18px 54px rgba(0,0,0,.48); }
         .yx-console-main { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
         .yx-console-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--border-color, #424242); cursor: grab; user-select: none; touch-action: none; }
         .yx-console-header.dragging { cursor: grabbing; }
@@ -295,11 +295,11 @@ class YXNodeConsole {
     }
 
     renderWorkflowEditor(graph, preset = null) {
-        this.setFrame(preset ? `配置预设：${preset.name}` : "新建工作流预设");
         const selected = selectedNodes(graph);
         if (!preset && !selected.length) {
             throw new Error("请先在画布上框选至少一个包含可调参数的目标节点。");
         }
+        this.setFrame(preset ? `配置预设：${preset.name}` : "新建工作流预设");
 
         const candidates = new Map();
         const missingTargets = [];
