@@ -252,7 +252,13 @@ class YXNodeConsole {
         }
 
         const grid = element("div", "yx-preset-grid");
-        for (const preset of state.presets) {
+        const sortedPresets = [...state.presets].sort((left, right) =>
+            String(left.name || "").localeCompare(String(right.name || ""), undefined, {
+                sensitivity: "base",
+                numeric: true,
+            }),
+        );
+        for (const preset of sortedPresets) {
             grid.append(this.workflowPresetCard(graph, preset, state.activeName === preset.name));
         }
         this.content.replaceChildren(grid);
