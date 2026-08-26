@@ -7,7 +7,6 @@ const LEGACY_EXTENSIONS = new Set(["png", "jpg", "webp"]);
 const YX_NODE_TYPES = new Set([
     "JoinStringMulti",
     "CLIPTextEncodePositiveNegative",
-    "YXKSampler",
     "PersistentTextPassthrough",
     "LoadSaveImage",
     "RegexText",

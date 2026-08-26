@@ -47,17 +47,6 @@ delimiter = ", "
 
 节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
-### KSampler (YX Presets)
-
-与官方 KSampler 使用相同的采样实现，并在节点底部提供 `创建预设` 和
-`应用预设` 按钮。预设包含种子、生成后控制、步数、CFG、采样器名称、
-调度器和降噪参数。
-
-预设在独立的 YXNode 控制台中管理，可填写名称和备注，也可编辑参数或删除。
-预设数据保存在 ComfyUI 用户目录的 `yxnode/sampler_presets.json`，更新插件时
-不会覆盖已有预设。节点额外输出从上游模型加载链识别到的 `model_name` 字符串。
-节点位于 ComfyUI 节点菜单的 `YXNode` 分类中。
-
 ### Persistent Text Passthrough
 
 提供始终可见的多行文本框，以及独立的 `STRING` 输入和输出接口。未连接输入时
@@ -94,7 +83,7 @@ delimiter = ", "
 - `配置预设`：增删目标节点或参数，并可修改预设名称。
 - `删除预设`：删除当前预设。
 
-节点只读取目标节点实际显示的可编辑控件，不读取普通输入接口。例如 KSampler 的
+节点只读取目标节点实际显示的可编辑控件，不读取普通输入接口。例如官方 KSampler 的
 `steps`、`cfg`、采样器和调度器可以保存，`model`、`positive`、`negative` 等连线
 输入不会出现在配置中；Persistent Text Passthrough 保存的是节点上的 `text`
 文本框，而不是它的 `input` 接口。按钮、预览、复杂对象和已转换为连线输入的隐藏

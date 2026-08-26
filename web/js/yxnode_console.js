@@ -1,9 +1,7 @@
-const { api } = window.comfyAPI.api;
 const { app } = window.comfyAPI.app;
 
 import {
     ensureState as ensureWorkflowState,
-    activePreset as activeWorkflowPreset,
     setActivePreset as setWorkflowActivePreset,
     applyPreset as applyWorkflowPreset,
     updatePresetValues as updateWorkflowPresetValues,
@@ -15,23 +13,6 @@ import {
     makeTarget,
     runGraphChange,
 } from "./workflow_presets.js";
-
-const API_PATH = "/yxnode/sampler-presets";
-const PARAM_LABELS = {
-    seed: "种子",
-    control_after_generate: "生成后控制",
-    steps: "步数",
-    cfg: "CFG",
-    sampler_name: "采样器",
-    scheduler: "调度器",
-    denoise: "降噪",
-};
-const BEHAVIORS = [
-    ["fixed", "固定"],
-    ["increment", "递增"],
-    ["decrement", "递减"],
-    ["randomize", "随机"],
-];
 
 function element(tag, className, text) {
     const result = document.createElement(tag);
@@ -58,13 +39,8 @@ function installStyles() {
     style.id = "yxnode-console-styles";
     style.textContent = `
         .yx-console-overlay { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; display: grid; place-items: center; padding: 24px; overflow: hidden; background: rgba(0,0,0,.58); font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
-        .yx-console { width: min(940px, 96vw); height: min(670px, 88vh); display: grid; grid-template-columns: 188px minmax(0,1fr); overflow: hidden; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 24px 70px rgba(0,0,0,.42); }
-        .yx-console-nav { display: flex; flex-direction: column; gap: 4px; padding: 20px 12px; border-right: 1px solid var(--border-color, #424242); background: rgba(255,255,255,.025); }
-        .yx-console-brand { margin: 0 10px 18px; color: var(--input-text, #f1f1f1); font-size: 15px; font-weight: 700; }
-        .yx-console-nav button { width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--descrip-text, #b7b7b7); text-align: left; cursor: pointer; font: inherit; transition: background 0.15s, color 0.15s; }
-        .yx-console-nav button:hover { background: rgba(255,255,255,.05); color: var(--input-text, #eee); }
-        .yx-console-nav button.active { background: var(--comfy-input-bg, #343434); color: var(--input-text, #fff); font-weight: 600; }
-        .yx-console-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+        .yx-console { width: min(760px, 96vw); height: min(670px, 88vh); overflow: hidden; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 24px 70px rgba(0,0,0,.42); }
+        .yx-console-main { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
         .yx-console-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--border-color, #424242); }
         .yx-console-title { margin: 0; font-size: 17px; letter-spacing: 0; }
         .yx-console-content { min-width: 0; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 22px; }
@@ -91,7 +67,6 @@ function installStyles() {
         .yx-empty, .yx-error { padding: 50px 16px; text-align: center; color: var(--descrip-text, #aaa); }
         .yx-error { color: #e07b7b; }
 
-        /* 工作流预设专用样式 */
         .yx-wp-node { padding: 14px 0; border-top: 1px solid var(--border-color, #3e3e3e); }
         .yx-wp-node:first-of-type { border-top: 0; }
         .yx-wp-node-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
@@ -105,10 +80,7 @@ function installStyles() {
 
         @media (max-width: 680px) {
             .yx-console-overlay { padding: 10px; }
-            .yx-console { height: 94vh; grid-template-columns: 1fr; grid-template-rows: auto minmax(0,1fr); }
-            .yx-console-nav { flex-direction: row; align-items: center; gap: 8px; padding: 10px; border-right: 0; border-bottom: 1px solid var(--border-color, #424242); }
-            .yx-console-brand { margin: 0 8px 0 2px; white-space: nowrap; }
-            .yx-console-nav button { width: auto; }
+            .yx-console { height: 94vh; }
             .yx-form { grid-template-columns: 1fr; }
             .yx-field.full { grid-column: auto; }
             .yx-wp-fields { grid-template-columns: 1fr; }
@@ -117,99 +89,10 @@ function installStyles() {
     document.head.append(style);
 }
 
-async function request(path = "", options = {}) {
-    const response = await api.fetchApi(`${API_PATH}${path}`, {
-        headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-        ...options,
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `请求失败 (${response.status})`);
-    return body;
-}
-
-function widget(node, name) {
-    const direct = node?.widgets?.find((item) => item.name === name);
-    if (direct || name !== "control_after_generate") return direct;
-    return widget(node, "seed")?.linkedWidgets?.find((item) => item.name === name);
-}
-
-function comboValues(node, name, fallback) {
-    const values = widget(node, name)?.options?.values;
-    const resolved = typeof values === "function" ? values() : values;
-    return Array.isArray(resolved) && resolved.length ? resolved : [fallback];
-}
-
-function readNodeParams(node) {
-    const result = {};
-    for (const name of Object.keys(PARAM_LABELS)) {
-        const source = widget(node, name);
-        if (source) {
-            result[name] = source.value;
-        } else if (name === "control_after_generate") {
-            result[name] = widget(node, "seed")?.options?.control_after_generate || "fixed";
-        } else {
-            throw new Error(`节点缺少参数：${PARAM_LABELS[name]}`);
-        }
-    }
-    return result;
-}
-
-function applyNodeParams(node, params) {
-    for (const name of Object.keys(PARAM_LABELS)) {
-        const target = widget(node, name);
-        if (!target && name === "control_after_generate") {
-            const seedWidget = widget(node, "seed");
-            if (seedWidget?.options && params[name] !== undefined) {
-                seedWidget.options.control_after_generate = params[name];
-            }
-            continue;
-        }
-        if (!target || params[name] === undefined) continue;
-        target.value = params[name];
-        target.callback?.(params[name], app.canvas, node);
-    }
-    node.setDirtyCanvas?.(true, true);
-}
-
-function inputField(name, label, value, options = {}) {
-    const wrapper = element("div", `yx-field${options.full ? " full" : ""}`);
-    const labelElement = element("label", "", label);
-    labelElement.htmlFor = `yx-field-${name}`;
-    let control;
-    if (options.values) {
-        control = element("select");
-        for (const entry of options.values) {
-            const [itemValue, itemLabel] = Array.isArray(entry) ? entry : [entry, entry];
-            const option = element("option", "", itemLabel);
-            option.value = itemValue;
-            option.selected = itemValue === value;
-            control.append(option);
-        }
-    } else if (options.multiline) {
-        control = element("textarea");
-        control.value = value ?? "";
-    } else {
-        control = element("input");
-        control.type = options.type || "text";
-        control.value = value ?? "";
-        if (options.min !== undefined) control.min = options.min;
-        if (options.max !== undefined) control.max = options.max;
-        if (options.step !== undefined) control.step = options.step;
-    }
-    control.id = `yx-field-${name}`;
-    control.name = name;
-    if (options.required) control.required = true;
-    wrapper.append(labelElement, control);
-    return wrapper;
-}
-
 class YXNodeConsole {
     constructor() {
         this.overlay = null;
-        this.node = null;
         this.workflowNode = null;
-        this.currentTab = "sampler"; // "sampler" | "workflow"
-        this.presets = [];
         this.host = null;
         this.hostPosition = "";
         this.hostPositionChanged = false;
@@ -224,36 +107,23 @@ class YXNodeConsole {
         return graph?._nodes?.find((n) => n.type === "WorkflowPresets") || null;
     }
 
-    async open(mode = "sampler", node = null, extra = null) {
+    open(node = null, extra = null) {
         installStyles();
         this.close();
-
-        if (mode === "workflow" || node?.type === "WorkflowPresets") {
-            this.currentTab = "workflow";
-            this.workflowNode = (node?.type === "WorkflowPresets" ? node : null) || this.findWorkflowNode();
-        } else {
-            this.currentTab = "sampler";
-            this.node = node;
-        }
-
+        this.workflowNode = (node?.type === "WorkflowPresets" ? node : null) || this.findWorkflowNode();
         this.buildShell();
 
-        if (this.currentTab === "workflow") {
-            if (extra?.editPreset) {
-                this.renderWorkflowEditor(this.workflowNode, extra.editPreset);
-            } else if (extra?.create) {
-                this.renderWorkflowEditor(this.workflowNode, null);
-            } else {
-                this.renderWorkflowPresets();
-            }
+        if (extra?.editPreset) {
+            this.renderWorkflowEditor(this.workflowNode, extra.editPreset);
+        } else if (extra?.create) {
+            this.renderWorkflowEditor(this.workflowNode, null);
         } else {
-            if (mode === "create") this.renderEditor();
-            else await this.renderPresets();
+            this.renderWorkflowPresets();
         }
     }
 
     openWorkflow(node = null, preset = null) {
-        return this.open("workflow", node, preset ? { editPreset: preset } : null);
+        return this.open(node, preset ? { editPreset: preset } : null);
     }
 
     buildShell() {
@@ -265,37 +135,8 @@ class YXNodeConsole {
         panel.setAttribute("role", "dialog");
         panel.setAttribute("aria-modal", "true");
 
-        this.nav = element("nav", "yx-console-nav");
-        this.nav.append(element("div", "yx-console-brand", "YXNode 控制台"));
-
-        this.samplerNavBtn = element(
-            "button",
-            this.currentTab === "sampler" ? "active" : "",
-            "采样器预设",
-        );
-        this.samplerNavBtn.type = "button";
-        this.samplerNavBtn.addEventListener("click", () => {
-            this.currentTab = "sampler";
-            this.updateNavActive();
-            this.renderPresets();
-        });
-
-        this.workflowNavBtn = element(
-            "button",
-            this.currentTab === "workflow" ? "active" : "",
-            "工作流预设",
-        );
-        this.workflowNavBtn.type = "button";
-        this.workflowNavBtn.addEventListener("click", () => {
-            this.currentTab = "workflow";
-            this.workflowNode = this.findWorkflowNode();
-            this.updateNavActive();
-            this.renderWorkflowPresets();
-        });
-
-        this.nav.append(this.samplerNavBtn, this.workflowNavBtn);
         this.main = element("div", "yx-console-main");
-        panel.append(this.nav, this.main);
+        panel.append(this.main);
         this.overlay.append(panel);
         this.overlay.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
 
@@ -310,11 +151,6 @@ class YXNodeConsole {
         document.addEventListener("keydown", this.keyHandler);
     }
 
-    updateNavActive() {
-        this.samplerNavBtn.className = this.currentTab === "sampler" ? "active" : "";
-        this.workflowNavBtn.className = this.currentTab === "workflow" ? "active" : "";
-    }
-
     setFrame(title) {
         this.main.replaceChildren();
         const header = element("header", "yx-console-header");
@@ -324,138 +160,6 @@ class YXNodeConsole {
         this.footer = element("footer", "yx-console-footer");
         this.main.append(header, this.content, this.footer);
     }
-
-    /* ================= 采样器预设页面 ================= */
-
-    async renderPresets() {
-        this.setFrame("采样器预设");
-        this.content.append(element("div", "yx-empty", "正在加载…"));
-        const createButton = element("button", "yx-button primary", "创建采样器预设");
-        createButton.type = "button";
-        createButton.addEventListener("click", () => this.renderEditor());
-        this.footer.append(createButton);
-        try {
-            this.presets = (await request()).presets || [];
-            this.content.replaceChildren();
-            if (!this.presets.length) {
-                this.content.append(element("div", "yx-empty", "暂无采样器预设"));
-                return;
-            }
-            const grid = element("div", "yx-preset-grid");
-            for (const preset of this.presets) grid.append(this.presetCard(preset));
-            this.content.append(grid);
-        } catch (error) {
-            this.content.replaceChildren(element("div", "yx-error", error.message));
-        }
-    }
-
-    presetCard(preset) {
-        const card = element("div", "yx-preset-card");
-        card.tabIndex = 0;
-        card.setAttribute("role", "button");
-        card.append(element("h3", "", preset.name));
-        card.append(element("p", "", preset.note || "无备注"));
-        const params = preset.params;
-        card.append(element("div", "yx-preset-meta", `${params.steps} 步 · CFG ${params.cfg} · ${params.sampler_name}`));
-        const applyPreset = () => {
-            if (!this.node) {
-                window.alert("请先从具体采样器节点打开控制台以应用参数。");
-                return;
-            }
-            applyNodeParams(this.node, params);
-            this.close();
-        };
-        card.addEventListener("click", applyPreset);
-        card.addEventListener("keydown", (event) => {
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                applyPreset();
-            }
-        });
-        const actions = element("div", "yx-card-actions");
-        actions.append(
-            iconButton("pi-pencil", "编辑预设", (event) => {
-                event.stopPropagation();
-                this.renderEditor(preset);
-            }),
-            iconButton("pi-trash", "删除预设", async (event) => {
-                event.stopPropagation();
-                if (!window.confirm(`删除预设“${preset.name}”？`)) return;
-                try {
-                    await request(`/${encodeURIComponent(preset.id)}`, { method: "DELETE" });
-                    await this.renderPresets();
-                } catch (error) {
-                    window.alert(error.message);
-                }
-            }),
-        );
-        card.append(actions);
-        return card;
-    }
-
-    renderEditor(preset = null) {
-        this.setFrame(preset ? "编辑采样器预设" : "创建采样器预设");
-        const params = preset?.params || (this.node ? readNodeParams(this.node) : {
-            seed: 0,
-            control_after_generate: "fixed",
-            steps: 20,
-            cfg: 8.0,
-            sampler_name: "euler",
-            scheduler: "normal",
-            denoise: 1.0,
-        });
-        const form = element("form", "yx-form");
-        form.append(
-            inputField("name", "预设名称", preset?.name || "", { required: true, full: true }),
-            inputField("note", "备注（可选）", preset?.note || "", { multiline: true, full: true }),
-            inputField("seed", "种子", params.seed, { type: "number", min: 0, max: 18446744073709551615, step: 1 }),
-            inputField("control_after_generate", "生成后控制", params.control_after_generate, { values: BEHAVIORS }),
-            inputField("steps", "步数", params.steps, { type: "number", min: 1, max: 10000, step: 1 }),
-            inputField("cfg", "CFG", params.cfg, { type: "number", min: 0, max: 100, step: 0.1 }),
-            inputField("sampler_name", "采样器名称", params.sampler_name, { values: comboValues(this.node, "sampler_name", params.sampler_name) }),
-            inputField("scheduler", "调度器", params.scheduler, { values: comboValues(this.node, "scheduler", params.scheduler) }),
-            inputField("denoise", "降噪", params.denoise, { type: "number", min: 0, max: 1, step: 0.01 }),
-        );
-        this.content.append(form);
-        const cancel = element("button", "yx-button", "取消");
-        cancel.type = "button";
-        cancel.addEventListener("click", () => this.renderPresets());
-        const save = element("button", "yx-button primary", "保存");
-        save.type = "button";
-        save.addEventListener("click", () => form.requestSubmit());
-        this.footer.append(cancel, save);
-        form.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const values = new FormData(form);
-            const payload = {
-                name: values.get("name"),
-                note: values.get("note"),
-                params: {
-                    seed: Number(values.get("seed")),
-                    control_after_generate: values.get("control_after_generate"),
-                    steps: Number(values.get("steps")),
-                    cfg: Number(values.get("cfg")),
-                    sampler_name: values.get("sampler_name"),
-                    scheduler: values.get("scheduler"),
-                    denoise: Number(values.get("denoise")),
-                },
-            };
-            save.disabled = true;
-            try {
-                await request(preset ? `/${encodeURIComponent(preset.id)}` : "", {
-                    method: preset ? "PUT" : "POST",
-                    body: JSON.stringify(payload),
-                });
-                await this.renderPresets();
-            } catch (error) {
-                window.alert(error.message);
-                save.disabled = false;
-            }
-        });
-        form.querySelector("input")?.focus();
-    }
-
-    /* ================= 工作流预设页面 ================= */
 
     renderWorkflowPresets() {
         this.setFrame("工作流预设");

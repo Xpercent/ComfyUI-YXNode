@@ -86,20 +86,14 @@ class CLIPTextEncodePositiveNegative:
         return (positive_conditioning, negative_conditioning)
 
 
-from .sampler_node import YXKSampler
-from .sampler_presets import register_routes
 from .text_passthrough import PersistentTextPassthrough
 from .image_load_save import LoadSaveImage
 from .regex_text import RegexText
 from .workflow_presets import WorkflowPresets
 
-register_routes()
-
-
 NODE_CLASS_MAPPINGS = {
     "JoinStringMulti": JoinStringMulti,
     "CLIPTextEncodePositiveNegative": CLIPTextEncodePositiveNegative,
-    "YXKSampler": YXKSampler,
     "PersistentTextPassthrough": PersistentTextPassthrough,
     "LoadSaveImage": LoadSaveImage,
     "RegexText": RegexText,
@@ -109,7 +103,6 @@ NODE_CLASS_MAPPINGS = {
 NODE_DISPLAY_NAME_MAPPINGS = {
     "JoinStringMulti": "Join String Multi",
     "CLIPTextEncodePositiveNegative": "CLIP Text Encode Positive Negative",
-    "YXKSampler": "KSampler (YX Presets)",
     "PersistentTextPassthrough": "Persistent Text Passthrough",
     "LoadSaveImage": "Load Save Image",
     "RegexText": "Regex Text",

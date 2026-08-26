@@ -460,13 +460,13 @@ app.registerExtension({
                 if (name !== EMPTY_PRESET) setActivePreset(this, name);
             }, { values: [EMPTY_PRESET] });
             addControlWidget(this, "button", "新建预设", null, () =>
-                showError(() => yxNodeConsole.open("workflow", this, { create: true })),
+                showError(() => yxNodeConsole.open(this, { create: true })),
             );
             addControlWidget(this, "button", "配置预设", null, () =>
                 showError(() => {
                     const preset = activePreset(this);
                     if (!preset) {
-                        yxNodeConsole.open("workflow", this);
+                        yxNodeConsole.open(this);
                         return;
                     }
                     yxNodeConsole.openWorkflow(this, preset);
