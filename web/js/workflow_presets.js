@@ -1,17 +1,8 @@
 const { app } = window.comfyAPI.app;
 import { yxNodeConsole } from "./yxnode_console.js";
 
-export const NODE_TYPE = "WorkflowPresets";
+export const LEGACY_NODE_TYPE = "WorkflowPresets";
 export const STATE_KEY = "yxWorkflowPresets";
-export const EMPTY_PRESET = "（暂无预设）";
-export const CONTROL_WIDGET_NAMES = new Set([
-    "预设",
-    "新建预设",
-    "配置预设",
-    "更新当前值",
-    "应用预设",
-    "删除预设",
-]);
 export const UNSUPPORTED_WIDGET_TYPES = new Set([
     "button",
     "converted-widget",
@@ -27,12 +18,9 @@ export function createEmptyState() {
     return { version: 1, activeName: "", presets: [] };
 }
 
-export function ensureState(node) {
-    node.properties ||= {};
-    let state = node.properties[STATE_KEY];
+export function normalizeState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) {
         state = createEmptyState();
-        node.properties[STATE_KEY] = state;
     }
     state.version = 1;
     if (!Array.isArray(state.presets)) state.presets = [];
@@ -45,8 +33,16 @@ export function ensureState(node) {
     return state;
 }
 
-export function activePreset(node) {
-    const state = ensureState(node);
+export function ensureState(graph = app.canvas?.graph || app.graph) {
+    if (!graph) throw new Error("当前没有可用的工作流。");
+    graph.extra ||= {};
+    const state = normalizeState(graph.extra[STATE_KEY]);
+    graph.extra[STATE_KEY] = state;
+    return state;
+}
+
+export function activePreset(graph) {
+    const state = ensureState(graph);
     return state.presets.find((preset) => preset.name === state.activeName) || null;
 }
 
@@ -75,7 +71,6 @@ export function isWidgetInput(node, widget) {
 
 export function isEditableWidget(node, widget) {
     if (!widget || typeof widget.name !== "string" || !widget.name) return false;
-    if (CONTROL_WIDGET_NAMES.has(widget.name)) return false;
     if (widget.serialize === false || widget.disabled === true) return false;
     if (node.type === "DanbooruTextAdvanced" && widget.name === "text") {
         return isScalarValue(widget.value);
@@ -155,7 +150,7 @@ export function canvasSelectedNodes() {
     return selected.filter(
         (item) =>
             item &&
-            item.type !== NODE_TYPE &&
+            item.type !== LEGACY_NODE_TYPE &&
             Array.isArray(item.widgets),
     );
 }
@@ -168,15 +163,15 @@ export function rememberSelectionBeforePointerDown() {
     };
 }
 
-export function selectedNodes(controller) {
-    const current = canvasSelectedNodes().filter((item) => item.graph === controller.graph);
+export function selectedNodes(graph) {
+    const current = canvasSelectedNodes().filter((item) => item.graph === graph);
     if (current.length) return current;
     if (
-        selectionBeforePointerDown?.graph === controller.graph &&
+        selectionBeforePointerDown?.graph === graph &&
         Date.now() - selectionBeforePointerDown.time < 2000
     ) {
         return selectionBeforePointerDown.nodes.filter(
-            (item) => item?.graph === controller.graph && item !== controller,
+            (item) => item?.graph === graph,
         );
     }
     return [];
@@ -186,8 +181,7 @@ export function nodeTitle(node) {
     return String(node.title || node.type || `Node ${node.id}`);
 }
 
-export function runGraphChange(controller, action) {
-    const graph = controller.graph;
+export function runGraphChange(graph, action) {
     const canvas = app.canvas;
     canvas?.emitBeforeChange?.();
     graph?.beforeChange?.();
@@ -198,8 +192,6 @@ export function runGraphChange(controller, action) {
         graph?.afterChange?.();
         canvas?.emitAfterChange?.();
         graph?.setDirtyCanvas?.(true, true);
-        controller.setDirtyCanvas?.(true, true);
-        syncPresetWidget(controller);
     }
 }
 
@@ -245,26 +237,6 @@ export function syncWidgetElement(widget, value) {
         ? [element]
         : [...(element.querySelectorAll?.("input, textarea") || [])];
     controls.forEach((control) => setElementValue(control, value));
-}
-
-export function syncPresetWidget(node) {
-    const state = ensureState(node);
-    const combo = node.widgets?.find((widget) => widget.name === "预设");
-    if (!combo) return;
-    const names = state.presets.map((preset) => preset.name);
-    combo.options ||= {};
-    combo.options.values = names.length ? names : [EMPTY_PRESET];
-    combo.value = state.activeName || EMPTY_PRESET;
-    combo.label = names.length ? `预设（${names.length}）` : "预设";
-    node.setDirtyCanvas?.(true, true);
-}
-
-export function setActivePreset(node, name) {
-    const state = ensureState(node);
-    if (!state.presets.some((preset) => preset.name === name)) return;
-    runGraphChange(node, () => {
-        state.activeName = name;
-    });
 }
 
 export function makeStoredWidget(descriptor, node) {
@@ -316,11 +288,11 @@ export async function comboAcceptsValue(widget, value) {
     });
 }
 
-export async function preflightPreset(controller, preset) {
+export async function preflightPreset(graph, preset) {
     const changes = [];
     const errors = [];
     for (const target of preset.targets) {
-        const node = getNodeById(controller.graph, target.nodeId);
+        const node = getNodeById(graph, target.nodeId);
         if (!node) {
             errors.push(`${target.nodeTitle || target.nodeType}：目标节点不存在`);
             continue;
@@ -355,14 +327,14 @@ export async function preflightPreset(controller, preset) {
     return { changes, errors };
 }
 
-export async function applyPreset(controller) {
-    const preset = activePreset(controller);
+export async function applyPreset(graph, preset = activePreset(graph)) {
     if (!preset) throw new Error("请先创建或选择一个预设。");
-    const { changes, errors } = await preflightPreset(controller, preset);
+    const { changes, errors } = await preflightPreset(graph, preset);
     if (errors.length) throw new Error(describeErrorList("预设未应用，请先处理以下问题：", errors));
     if (!changes.length) throw new Error("当前预设没有可应用的参数。");
 
-    runGraphChange(controller, () => {
+    runGraphChange(graph, () => {
+        ensureState(graph).activeName = preset.name;
         for (const { node, descriptor, value } of changes) {
             const widget = descriptor.widget;
             const propertyMatches =
@@ -389,13 +361,12 @@ export async function applyPreset(controller) {
     });
 }
 
-export function updatePresetValues(controller) {
-    const preset = activePreset(controller);
+export function updatePresetValues(graph, preset = activePreset(graph)) {
     if (!preset) throw new Error("请先创建或选择一个预设。");
     const errors = [];
     const captures = [];
     for (const target of preset.targets) {
-        const node = getNodeById(controller.graph, target.nodeId);
+        const node = getNodeById(graph, target.nodeId);
         if (!node || String(node.type || "") !== String(target.nodeType || "")) {
             errors.push(`${target.nodeTitle || target.nodeId}：目标节点不存在或类型已经改变`);
             continue;
@@ -412,7 +383,8 @@ export function updatePresetValues(controller) {
     }
     if (errors.length) throw new Error(describeErrorList("预设未更新，请先处理以下问题：", errors));
     if (!captures.length) throw new Error("当前预设没有可更新的参数。");
-    runGraphChange(controller, () => {
+    runGraphChange(graph, () => {
+        ensureState(graph).activeName = preset.name;
         for (const { stored, descriptor, node } of captures) {
             const visibleValue =
                 descriptor.name === "text" ? readCustomTextArea(node) : undefined;
@@ -421,22 +393,14 @@ export function updatePresetValues(controller) {
     });
 }
 
-export function removePreset(controller) {
-    const preset = activePreset(controller);
+export function removePreset(graph, preset = activePreset(graph)) {
     if (!preset) throw new Error("当前没有可删除的预设。");
     if (!window.confirm(`删除预设“${preset.name}”？`)) return;
-    runGraphChange(controller, () => {
-        const state = ensureState(controller);
+    runGraphChange(graph, () => {
+        const state = ensureState(graph);
         state.presets = state.presets.filter((item) => item !== preset);
         state.activeName = state.presets[0]?.name || "";
     });
-}
-
-function addControlWidget(node, type, name, value, callback, options = {}) {
-    const widget = node.addWidget(type, name, value, callback, options);
-    widget.serialize = false;
-    widget.options = { ...(widget.options || {}), serialize: false };
-    return widget;
 }
 
 function showError(action) {
@@ -445,54 +409,59 @@ function showError(action) {
         .catch((error) => window.alert(error.message));
 }
 
+function mergeLegacyState(target, source) {
+    source = normalizeState(source);
+    const names = new Set(target.presets.map((preset) => preset.name));
+    for (const preset of source.presets) {
+        if (!names.has(preset.name)) {
+            target.presets.push(preset);
+            names.add(preset.name);
+        }
+    }
+    if (!target.activeName && names.has(source.activeName)) target.activeName = source.activeName;
+    normalizeState(target);
+}
+
+export function migrateLegacyWorkflow(graphData, missingNodeTypes) {
+    if (!Array.isArray(graphData?.nodes)) return;
+    const legacyNodes = graphData.nodes.filter((node) => node?.type === LEGACY_NODE_TYPE);
+    if (!legacyNodes.length) return;
+
+    graphData.extra ||= {};
+    const state = normalizeState(graphData.extra[STATE_KEY]);
+    for (const node of legacyNodes) mergeLegacyState(state, node.properties?.[STATE_KEY]);
+    graphData.extra[STATE_KEY] = state;
+
+    const removedIds = new Set(legacyNodes.map((node) => String(node.id)));
+    graphData.nodes = graphData.nodes.filter((node) => !removedIds.has(String(node?.id)));
+    if (Array.isArray(graphData.links)) {
+        graphData.links = graphData.links.filter((link) => {
+            const originId = Array.isArray(link) ? link[1] : link?.origin_id;
+            const targetId = Array.isArray(link) ? link[3] : link?.target_id;
+            return !removedIds.has(String(originId)) && !removedIds.has(String(targetId));
+        });
+    }
+
+    if (missingNodeTypes instanceof Set) missingNodeTypes.delete(LEGACY_NODE_TYPE);
+    if (Array.isArray(missingNodeTypes)) {
+        const index = missingNodeTypes.indexOf(LEGACY_NODE_TYPE);
+        if (index >= 0) missingNodeTypes.splice(index, 1);
+    }
+}
+
 app.registerExtension({
     name: "YXNode.WorkflowPresets",
     setup() {
         document.addEventListener("pointerdown", rememberSelectionBeforePointerDown, true);
     },
-    async beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name !== NODE_TYPE) return;
-        const originalOnNodeCreated = nodeType.prototype.onNodeCreated;
-        nodeType.prototype.onNodeCreated = function () {
-            originalOnNodeCreated?.apply(this, arguments);
-            ensureState(this);
-            addControlWidget(this, "combo", "预设", EMPTY_PRESET, (name) => {
-                if (name !== EMPTY_PRESET) setActivePreset(this, name);
-            }, { values: [EMPTY_PRESET] });
-            addControlWidget(this, "button", "新建预设", null, () =>
-                showError(() => yxNodeConsole.open(this, { create: true })),
-            );
-            addControlWidget(this, "button", "配置预设", null, () =>
-                showError(() => {
-                    const preset = activePreset(this);
-                    if (!preset) {
-                        yxNodeConsole.open(this);
-                        return;
-                    }
-                    yxNodeConsole.openWorkflow(this, preset);
-                }),
-            );
-            addControlWidget(this, "button", "更新当前值", null, () =>
-                showError(() => updatePresetValues(this)),
-            );
-            addControlWidget(this, "button", "应用预设", null, () =>
-                showError(() => applyPreset(this)),
-            );
-            addControlWidget(this, "button", "删除预设", null, () =>
-                showError(() => removePreset(this)),
-            );
-            this.serialize_widgets = false;
-            this.setSize?.([
-                Math.max(this.size[0], 310),
-                Math.max(this.computeSize?.()[1] || this.size[1], 190),
-            ]);
-            setTimeout(() => syncPresetWidget(this), 0);
-        };
-
-        const originalOnConfigure = nodeType.prototype.onConfigure;
-        nodeType.prototype.onConfigure = function () {
-            originalOnConfigure?.apply(this, arguments);
-            setTimeout(() => syncPresetWidget(this), 0);
-        };
+    beforeConfigureGraph(graphData, missingNodeTypes) {
+        migrateLegacyWorkflow(graphData, missingNodeTypes);
     },
+    actionBarButtons: [
+        {
+            icon: "icon-[mdi--bookmark-multiple-outline] size-4",
+            tooltip: "工作流预设",
+            onClick: () => showError(() => yxNodeConsole.open()),
+        },
+    ],
 });

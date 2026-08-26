@@ -10,7 +10,6 @@ const YX_NODE_TYPES = new Set([
     "PersistentTextPassthrough",
     "LoadSaveImage",
     "RegexText",
-    "WorkflowPresets",
 ]);
 
 function pathPreview(path) {

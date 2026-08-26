@@ -2,7 +2,6 @@ const { app } = window.comfyAPI.app;
 
 import {
     ensureState as ensureWorkflowState,
-    setActivePreset as setWorkflowActivePreset,
     applyPreset as applyWorkflowPreset,
     updatePresetValues as updateWorkflowPresetValues,
     removePreset as removeWorkflowPreset,
@@ -92,7 +91,7 @@ function installStyles() {
 class YXNodeConsole {
     constructor() {
         this.overlay = null;
-        this.workflowNode = null;
+        this.graph = null;
         this.host = null;
         this.hostPosition = "";
         this.hostPositionChanged = false;
@@ -101,29 +100,19 @@ class YXNodeConsole {
         };
     }
 
-    findWorkflowNode() {
-        if (this.workflowNode && this.workflowNode.graph) return this.workflowNode;
-        const graph = app.canvas?.graph;
-        return graph?._nodes?.find((n) => n.type === "WorkflowPresets") || null;
-    }
-
-    open(node = null, extra = null) {
+    open(extra = null) {
         installStyles();
         this.close();
-        this.workflowNode = (node?.type === "WorkflowPresets" ? node : null) || this.findWorkflowNode();
+        this.graph = app.canvas?.graph || app.graph;
         this.buildShell();
 
         if (extra?.editPreset) {
-            this.renderWorkflowEditor(this.workflowNode, extra.editPreset);
+            this.renderWorkflowEditor(this.graph, extra.editPreset);
         } else if (extra?.create) {
-            this.renderWorkflowEditor(this.workflowNode, null);
+            this.renderWorkflowEditor(this.graph, null);
         } else {
             this.renderWorkflowPresets();
         }
-    }
-
-    openWorkflow(node = null, preset = null) {
-        return this.open(node, preset ? { editPreset: preset } : null);
     }
 
     buildShell() {
@@ -163,20 +152,20 @@ class YXNodeConsole {
 
     renderWorkflowPresets() {
         this.setFrame("工作流预设");
-        const controller = this.workflowNode || this.findWorkflowNode();
-        if (!controller) {
+        const graph = this.graph || app.canvas?.graph || app.graph;
+        if (!graph) {
             this.content.replaceChildren(
-                element("div", "yx-empty", "未检测到工作流预设节点 (WorkflowPresets)。请先在画布中添加该节点。"),
+                element("div", "yx-empty", "当前没有可用的工作流。"),
             );
             return;
         }
 
-        const state = ensureWorkflowState(controller);
+        const state = ensureWorkflowState(graph);
         const createBtn = element("button", "yx-button primary", "新建工作流预设");
         createBtn.type = "button";
         createBtn.addEventListener("click", () => {
             try {
-                this.renderWorkflowEditor(controller);
+                this.renderWorkflowEditor(graph);
             } catch (err) {
                 window.alert(err.message);
             }
@@ -190,12 +179,12 @@ class YXNodeConsole {
 
         const grid = element("div", "yx-preset-grid");
         for (const preset of state.presets) {
-            grid.append(this.workflowPresetCard(controller, preset, state.activeName === preset.name));
+            grid.append(this.workflowPresetCard(graph, preset, state.activeName === preset.name));
         }
         this.content.replaceChildren(grid);
     }
 
-    workflowPresetCard(controller, preset, isActive) {
+    workflowPresetCard(graph, preset, isActive) {
         const card = element("div", `yx-preset-card${isActive ? " active-preset" : ""}`);
         card.tabIndex = 0;
         card.setAttribute("role", "button");
@@ -207,9 +196,8 @@ class YXNodeConsole {
         card.append(element("div", "yx-preset-meta", isActive ? "● 当前激活预设" : "点击应用到当前画布"));
 
         const applyAction = async () => {
-            setWorkflowActivePreset(controller, preset.name);
             try {
-                await applyWorkflowPreset(controller);
+                await applyWorkflowPreset(graph, preset);
                 this.renderWorkflowPresets();
             } catch (error) {
                 window.alert(error.message);
@@ -228,9 +216,8 @@ class YXNodeConsole {
         actions.append(
             iconButton("pi-sync", "从当前画布更新此预设值", (event) => {
                 event.stopPropagation();
-                setWorkflowActivePreset(controller, preset.name);
                 try {
-                    updateWorkflowPresetValues(controller);
+                    updateWorkflowPresetValues(graph, preset);
                     window.alert(`预设“${preset.name}”已成功按画布当前值更新！`);
                     this.renderWorkflowPresets();
                 } catch (err) {
@@ -239,13 +226,12 @@ class YXNodeConsole {
             }),
             iconButton("pi-pencil", "配置预设参数", (event) => {
                 event.stopPropagation();
-                this.renderWorkflowEditor(controller, preset);
+                this.renderWorkflowEditor(graph, preset);
             }),
             iconButton("pi-trash", "删除预设", (event) => {
                 event.stopPropagation();
-                setWorkflowActivePreset(controller, preset.name);
                 try {
-                    removeWorkflowPreset(controller);
+                    removeWorkflowPreset(graph, preset);
                     this.renderWorkflowPresets();
                 } catch (err) {
                     window.alert(err.message);
@@ -256,9 +242,9 @@ class YXNodeConsole {
         return card;
     }
 
-    renderWorkflowEditor(controller, preset = null) {
+    renderWorkflowEditor(graph, preset = null) {
         this.setFrame(preset ? `配置预设：${preset.name}` : "新建工作流预设");
-        const selected = selectedNodes(controller);
+        const selected = selectedNodes(graph);
         if (!preset && !selected.length) {
             throw new Error("请先在画布上框选至少一个包含可调参数的目标节点。");
         }
@@ -266,7 +252,7 @@ class YXNodeConsole {
         const candidates = new Map();
         const missingTargets = [];
         for (const target of preset?.targets || []) {
-            const node = getNodeById(controller.graph, target.nodeId);
+            const node = getNodeById(graph, target.nodeId);
             if (node && String(node.type || "") === String(target.nodeType || "")) {
                 candidates.set(String(node.id), node);
             } else {
@@ -347,7 +333,7 @@ class YXNodeConsole {
             try {
                 const name = nameInput.value.trim();
                 if (!name) throw new Error("预设名称不能为空。");
-                const state = ensureWorkflowState(controller);
+                const state = ensureWorkflowState(graph);
                 const collision = state.presets.find((item) => item.name === name && item !== preset);
                 if (collision) throw new Error("已经存在同名预设。");
                 const chosen = rows.filter((row) => row.checkbox.checked);
@@ -363,7 +349,7 @@ class YXNodeConsole {
                     makeTarget(node, descriptors),
                 );
 
-                runGraphChange(controller, () => {
+                runGraphChange(graph, () => {
                     if (preset) {
                         preset.name = name;
                         preset.targets = targets;

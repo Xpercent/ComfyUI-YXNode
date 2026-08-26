@@ -89,7 +89,6 @@ class CLIPTextEncodePositiveNegative:
 from .text_passthrough import PersistentTextPassthrough
 from .image_load_save import LoadSaveImage
 from .regex_text import RegexText
-from .workflow_presets import WorkflowPresets
 
 NODE_CLASS_MAPPINGS = {
     "JoinStringMulti": JoinStringMulti,
@@ -97,7 +96,6 @@ NODE_CLASS_MAPPINGS = {
     "PersistentTextPassthrough": PersistentTextPassthrough,
     "LoadSaveImage": LoadSaveImage,
     "RegexText": RegexText,
-    "WorkflowPresets": WorkflowPresets,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -106,7 +104,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "PersistentTextPassthrough": "Persistent Text Passthrough",
     "LoadSaveImage": "Load Save Image",
     "RegexText": "Regex Text",
-    "WorkflowPresets": "Workflow Presets",
 }
 
 # Present the complete node pack in one ComfyUI > YXNode group.
