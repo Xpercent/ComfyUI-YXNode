@@ -37,10 +37,11 @@ function installStyles() {
     const style = element("style");
     style.id = "yxnode-console-styles";
     style.textContent = `
-        .yx-console-overlay { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; display: grid; place-items: center; padding: 24px; overflow: hidden; background: rgba(0,0,0,.58); font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
-        .yx-console { width: min(760px, 96vw); height: min(670px, 88vh); overflow: hidden; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 24px 70px rgba(0,0,0,.42); }
+        .yx-console-overlay { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; overflow: hidden; pointer-events: none; font-family: Inter, system-ui, sans-serif; color: var(--input-text, #e8e8e8); }
+        .yx-console { position: absolute; width: min(760px, calc(100% - 24px)); height: min(670px, calc(100% - 24px)); overflow: hidden; pointer-events: auto; border: 1px solid var(--border-color, #454545); border-radius: 8px; background: var(--comfy-menu-bg, #202020); box-shadow: 0 18px 54px rgba(0,0,0,.48); }
         .yx-console-main { width: 100%; height: 100%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-        .yx-console-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--border-color, #424242); }
+        .yx-console-header { min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px; border-bottom: 1px solid var(--border-color, #424242); cursor: grab; user-select: none; touch-action: none; }
+        .yx-console-header.dragging { cursor: grabbing; }
         .yx-console-title { margin: 0; font-size: 17px; letter-spacing: 0; }
         .yx-console-content { min-width: 0; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 22px; }
         .yx-form { max-width: 620px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
@@ -78,8 +79,7 @@ function installStyles() {
         .yx-wp-warning { margin: 0 0 14px; border-left: 3px solid #c28b42; padding: 9px 11px; background: rgba(194,139,66,.09); color: #ddb77c; font-size: 12px; line-height: 1.5; }
 
         @media (max-width: 680px) {
-            .yx-console-overlay { padding: 10px; }
-            .yx-console { height: 94vh; }
+            .yx-console { width: calc(100% - 16px); height: calc(100% - 16px); }
             .yx-form { grid-template-columns: 1fr; }
             .yx-field.full { grid-column: auto; }
             .yx-wp-fields { grid-template-columns: 1fr; }
@@ -95,9 +95,12 @@ class YXNodeConsole {
         this.host = null;
         this.hostPosition = "";
         this.hostPositionChanged = false;
+        this.panelPosition = null;
+        this.dragCleanup = null;
         this.keyHandler = (event) => {
             if (event.key === "Escape") this.close();
         };
+        this.resizeHandler = () => this.positionPanel();
     }
 
     open(extra = null) {
@@ -117,17 +120,13 @@ class YXNodeConsole {
 
     buildShell() {
         this.overlay = element("div", "yx-console-overlay");
-        this.overlay.addEventListener("mousedown", (event) => {
-            if (event.target === this.overlay) this.close();
-        });
-        const panel = element("section", "yx-console");
-        panel.setAttribute("role", "dialog");
-        panel.setAttribute("aria-modal", "true");
+        this.panel = element("section", "yx-console");
+        this.panel.setAttribute("role", "dialog");
 
         this.main = element("div", "yx-console-main");
-        panel.append(this.main);
-        this.overlay.append(panel);
-        this.overlay.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
+        this.panel.append(this.main);
+        this.overlay.append(this.panel);
+        this.panel.addEventListener("wheel", (event) => event.stopPropagation(), { passive: true });
 
         const canvasElement = app.canvas?.canvas;
         this.host = canvasElement?.closest(".graph-canvas-container") || canvasElement?.parentElement || document.body;
@@ -137,7 +136,59 @@ class YXNodeConsole {
             this.hostPositionChanged = true;
         }
         this.host.append(this.overlay);
+        requestAnimationFrame(() => this.positionPanel());
         document.addEventListener("keydown", this.keyHandler);
+        window.addEventListener("resize", this.resizeHandler);
+    }
+
+    positionPanel(left = null, top = null) {
+        if (!this.panel || !this.overlay) return;
+        const margin = 8;
+        const maxLeft = Math.max(margin, this.overlay.clientWidth - this.panel.offsetWidth - margin);
+        const maxTop = Math.max(margin, this.overlay.clientHeight - this.panel.offsetHeight - margin);
+        const saved = this.panelPosition;
+        const nextLeft = left ?? saved?.left ?? (this.overlay.clientWidth - this.panel.offsetWidth) / 2;
+        const nextTop = top ?? saved?.top ?? (this.overlay.clientHeight - this.panel.offsetHeight) / 2;
+        this.panelPosition = {
+            left: Math.min(maxLeft, Math.max(margin, nextLeft)),
+            top: Math.min(maxTop, Math.max(margin, nextTop)),
+        };
+        this.panel.style.left = `${this.panelPosition.left}px`;
+        this.panel.style.top = `${this.panelPosition.top}px`;
+    }
+
+    makeDraggable(header) {
+        header.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0 || event.target.closest("button")) return;
+            event.preventDefault();
+            const overlayRect = this.overlay.getBoundingClientRect();
+            const panelRect = this.panel.getBoundingClientRect();
+            const startLeft = panelRect.left - overlayRect.left;
+            const startTop = panelRect.top - overlayRect.top;
+            const startX = event.clientX;
+            const startY = event.clientY;
+            header.classList.add("dragging");
+
+            const move = (moveEvent) => {
+                moveEvent.preventDefault();
+                this.positionPanel(
+                    startLeft + moveEvent.clientX - startX,
+                    startTop + moveEvent.clientY - startY,
+                );
+            };
+            const stop = () => {
+                header.classList.remove("dragging");
+                document.removeEventListener("pointermove", move);
+                document.removeEventListener("pointerup", stop);
+                document.removeEventListener("pointercancel", stop);
+                this.dragCleanup = null;
+            };
+            this.dragCleanup?.();
+            this.dragCleanup = stop;
+            document.addEventListener("pointermove", move, { passive: false });
+            document.addEventListener("pointerup", stop);
+            document.addEventListener("pointercancel", stop);
+        });
     }
 
     setFrame(title) {
@@ -145,6 +196,7 @@ class YXNodeConsole {
         const header = element("header", "yx-console-header");
         header.append(element("h2", "yx-console-title", title));
         header.append(iconButton("pi-times", "关闭", () => this.close()));
+        this.makeDraggable(header);
         this.content = element("div", "yx-console-content");
         this.footer = element("footer", "yx-console-footer");
         this.main.append(header, this.content, this.footer);
@@ -369,9 +421,13 @@ class YXNodeConsole {
     }
 
     close() {
+        this.dragCleanup?.();
+        this.dragCleanup = null;
         document.removeEventListener("keydown", this.keyHandler);
+        window.removeEventListener("resize", this.resizeHandler);
         this.overlay?.remove();
         this.overlay = null;
+        this.panel = null;
         if (this.host && this.host !== document.body && this.hostPositionChanged) {
             this.host.style.position = this.hostPosition;
         }
