@@ -238,6 +238,26 @@ function runGraphChange(controller, action) {
     }
 }
 
+function syncCustomTextArea(node, value) {
+    if (node.type !== "DanbooruTextPassthrough" || typeof value !== "string") return;
+    const roots = [];
+    for (const widget of node.widgets || []) {
+        if (widget.element) roots.push(widget.element);
+    }
+    const textareas = roots.flatMap((root) =>
+        root.matches?.("textarea") ? [root] : [...(root.querySelectorAll?.("textarea") || [])],
+    );
+    const target =
+        textareas.find((item) => String(item.placeholder || "").includes("在此输入或编辑")) ||
+        textareas.at(-1);
+    if (!target) return;
+    if (target.value !== value) {
+        target.value = value;
+        target.dispatchEvent(new Event("input", { bubbles: true }));
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+}
+
 function syncPresetWidget(node) {
     const state = ensureState(node);
     const combo = node.widgets?.find((widget) => widget.name === "预设");
@@ -370,6 +390,7 @@ async function applyPreset(controller) {
             // The preset represents the explicit value the user saved, so keep
             // that exact value as the final widget state.
             widget.value = value;
+            syncCustomTextArea(node, value);
             node.setDirtyCanvas?.(true, true);
         }
     });
