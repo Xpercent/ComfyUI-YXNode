@@ -116,6 +116,11 @@ function isEditableWidget(node, widget) {
     if (!widget || typeof widget.name !== "string" || !widget.name) return false;
     if (CONTROL_WIDGET_NAMES.has(widget.name)) return false;
     if (widget.serialize === false || widget.disabled === true) return false;
+    // Danbooru's fuzzy-search text node exposes a normal manual text editor
+    // even though its backend definition also advertises a text input slot.
+    if (node.type === "DanbooruTextAdvanced" && widget.name === "text") {
+        return isScalarValue(widget.value);
+    }
     const type = String(widget.type || "").toLowerCase();
     if (
         isWidgetInput(node, widget) ||
@@ -258,6 +263,20 @@ function syncCustomTextArea(node, value) {
     }
 }
 
+function syncWidgetElement(widget, value) {
+    const element = widget?.element;
+    if (!element || typeof value !== "string") return;
+    const controls = element.matches?.("input, textarea")
+        ? [element]
+        : [...(element.querySelectorAll?.("input, textarea") || [])];
+    for (const control of controls) {
+        if (control.value === value) continue;
+        control.value = value;
+        control.dispatchEvent(new Event("input", { bubbles: true }));
+        control.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+}
+
 function syncPresetWidget(node) {
     const state = ensureState(node);
     const combo = node.widgets?.find((widget) => widget.name === "预设");
@@ -391,6 +410,7 @@ async function applyPreset(controller) {
             // that exact value as the final widget state.
             widget.value = value;
             syncCustomTextArea(node, value);
+            syncWidgetElement(widget, value);
             node.setDirtyCanvas?.(true, true);
         }
     });
