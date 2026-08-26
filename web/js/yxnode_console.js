@@ -357,7 +357,7 @@ class YXNodeConsole {
         const existingByNode = new Map(
             (preset?.targets || []).map((target) => [
                 String(target.nodeId),
-                new Set((target.widgets || []).map((w) => w.key || w.name)),
+                new Map((target.widgets || []).map((widget) => [widget.key || widget.name, widget])),
             ]),
         );
 
@@ -373,16 +373,17 @@ class YXNodeConsole {
             );
             section.append(title);
             const fields = element("div", "yx-wp-fields");
-            const existingKeys = existingByNode.get(String(node.id));
+            const existingWidgets = existingByNode.get(String(node.id));
             for (const descriptor of descriptors) {
                 const label = element("label", "yx-wp-field");
                 const checkbox = element("input");
                 checkbox.type = "checkbox";
-                checkbox.checked = existingKeys ? existingKeys.has(descriptor.key) : true;
+                const storedWidget = existingWidgets?.get(descriptor.key);
+                checkbox.checked = existingWidgets ? Boolean(storedWidget) : true;
                 const display = descriptor.ownerName
                     ? `${descriptor.label} (${descriptor.ownerName})`
                     : descriptor.label;
-                const value = String(descriptor.widget.value);
+                const value = String(storedWidget ? storedWidget.value : descriptor.widget.value);
                 label.append(
                     checkbox,
                     element("span", "yx-wp-field-name", display),
@@ -390,7 +391,7 @@ class YXNodeConsole {
                 );
                 label.title = `${descriptor.name}: ${value}`;
                 fields.append(label);
-                rows.push({ node, descriptor, checkbox });
+                rows.push({ node, descriptor, checkbox, storedWidget });
             }
             section.append(fields);
             this.content.append(section);
@@ -420,12 +421,18 @@ class YXNodeConsole {
                 const grouped = new Map();
                 for (const row of chosen) {
                     const key = String(row.node.id);
-                    if (!grouped.has(key)) grouped.set(key, { node: row.node, descriptors: [] });
-                    grouped.get(key).descriptors.push(row.descriptor);
+                    if (!grouped.has(key)) grouped.set(key, { node: row.node, rows: [] });
+                    grouped.get(key).rows.push(row);
                 }
-                const targets = [...grouped.values()].map(({ node, descriptors }) =>
-                    makeTarget(node, descriptors),
-                );
+                const targets = [...grouped.values()].map(({ node, rows: targetRows }) => {
+                    const target = makeTarget(node, targetRows.map((row) => row.descriptor));
+                    target.widgets.forEach((widget, index) => {
+                        if (targetRows[index].storedWidget) {
+                            widget.value = targetRows[index].storedWidget.value;
+                        }
+                    });
+                    return target;
+                });
 
                 runGraphChange(graph, () => {
                     if (preset) {
