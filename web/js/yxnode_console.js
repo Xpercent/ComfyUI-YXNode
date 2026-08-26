@@ -44,6 +44,7 @@ function installStyles() {
         .yx-console-header.dragging { cursor: grabbing; }
         .yx-console-title { margin: 0; font-size: 17px; letter-spacing: 0; }
         .yx-console-content { min-width: 0; min-height: 0; flex: 1 1 auto; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 22px; }
+        .yx-preset-details { max-width: 620px; display: grid; gap: 16px; margin-bottom: 16px; }
         .yx-form { max-width: 620px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; }
         .yx-field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
         .yx-field.full { grid-column: 1 / -1; }
@@ -244,8 +245,14 @@ class YXNodeConsole {
 
         const targetCount = preset.targets?.length || 0;
         const paramCount = (preset.targets || []).reduce((acc, t) => acc + (t.widgets?.length || 0), 0);
-        card.append(element("p", "", `包含 ${targetCount} 个节点，共 ${paramCount} 项参数`));
-        card.append(element("div", "yx-preset-meta", isActive ? "● 当前激活预设" : "点击应用到当前画布"));
+        card.append(element("p", "", preset.note || "暂无备注"));
+        card.append(
+            element(
+                "div",
+                "yx-preset-meta",
+                `包含 ${targetCount} 个节点，共 ${paramCount} 项参数 · ${isActive ? "当前激活预设" : "点击应用"}`,
+            ),
+        );
 
         const applyAction = async () => {
             try {
@@ -322,7 +329,18 @@ class YXNodeConsole {
         nameInput.maxLength = 80;
         nameInput.value = preset?.name || "";
         nameField.append(nameLabel, nameInput);
-        this.content.append(nameField);
+
+        const noteField = element("div", "yx-field full");
+        const noteLabel = element("label", "", "备注");
+        noteLabel.htmlFor = "yx-wp-note-input";
+        const noteInput = element("textarea");
+        noteInput.id = "yx-wp-note-input";
+        noteInput.maxLength = 500;
+        noteInput.value = preset?.note || "";
+        noteField.append(noteLabel, noteInput);
+        const details = element("div", "yx-preset-details");
+        details.append(nameField, noteField);
+        this.content.append(details);
 
         if (missingTargets.length) {
             this.content.append(
@@ -384,6 +402,7 @@ class YXNodeConsole {
         save.addEventListener("click", () => {
             try {
                 const name = nameInput.value.trim();
+                const note = noteInput.value.trim();
                 if (!name) throw new Error("预设名称不能为空。");
                 const state = ensureWorkflowState(graph);
                 const collision = state.presets.find((item) => item.name === name && item !== preset);
@@ -404,9 +423,10 @@ class YXNodeConsole {
                 runGraphChange(graph, () => {
                     if (preset) {
                         preset.name = name;
+                        preset.note = note;
                         preset.targets = targets;
                     } else {
-                        state.presets.push({ name, targets });
+                        state.presets.push({ name, note, targets });
                     }
                     state.activeName = name;
                 });
