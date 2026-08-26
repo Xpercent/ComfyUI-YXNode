@@ -244,16 +244,40 @@ function runGraphChange(controller, action) {
 }
 
 function syncCustomTextArea(node, value) {
-    if (node.type !== "DanbooruTextPassthrough" || typeof value !== "string") return;
+    const isPassthrough = node.type === "DanbooruTextPassthrough";
+    const isAdvanced = node.type === "DanbooruTextAdvanced";
+    if (!isPassthrough && !isAdvanced || typeof value !== "string") return;
     const roots = [];
     for (const widget of node.widgets || []) {
-        if (widget.element) roots.push(widget.element);
+        if (!widget.element) continue;
+        // addDOMWidget stores the visible editor under a named widget. Some
+        // ComfyUI versions expose only that widget element, while others also
+        // expose the container on the hidden text widget.
+        if (
+            (isAdvanced && (widget.name === "danbooru_text_advanced_ui" || widget.name === "text")) ||
+            (isPassthrough && (widget.name === "db_pt_ui" || widget.name === "prompt_text" || widget.name === "text")) ||
+            widget.name === "danbooru_text_advanced_ui"
+        ) {
+            roots.push(widget.element);
+        }
+    }
+    // Keep compatibility with older/custom DOM widget implementations that do
+    // not retain a predictable widget name.
+    if (!roots.length) {
+        for (const widget of node.widgets || []) {
+            if (widget.element) roots.push(widget.element);
+        }
     }
     const textareas = roots.flatMap((root) =>
         root.matches?.("textarea") ? [root] : [...(root.querySelectorAll?.("textarea") || [])],
     );
     const target =
-        textareas.find((item) => String(item.placeholder || "").includes("在此输入或编辑")) ||
+        textareas.find((item) => {
+            const placeholder = String(item.placeholder || "");
+            return isAdvanced
+                ? placeholder.includes("在此输入或编辑 tag")
+                : placeholder.includes("在此输入或编辑");
+        }) ||
         textareas.at(-1);
     if (!target) return;
     if (target.value !== value) {
@@ -261,6 +285,21 @@ function syncCustomTextArea(node, value) {
         target.dispatchEvent(new Event("input", { bubbles: true }));
         target.dispatchEvent(new Event("change", { bubbles: true }));
     }
+}
+
+function readCustomTextArea(node) {
+    if (node?.type !== "DanbooruTextAdvanced" && node?.type !== "DanbooruTextPassthrough") return undefined;
+    const roots = (node.widgets || [])
+        .filter((widget) => widget.element)
+        .map((widget) => widget.element);
+    const textareas = roots.flatMap((root) =>
+        root.matches?.("textarea") ? [root] : [...(root.querySelectorAll?.("textarea") || [])],
+    );
+    const target = textareas.find((item) => {
+        const placeholder = String(item.placeholder || "");
+        return placeholder.includes("在此输入或编辑");
+    });
+    return target ? target.value : undefined;
 }
 
 function syncWidgetElement(widget, value) {
@@ -298,14 +337,23 @@ function setActivePreset(node, name) {
     });
 }
 
-function makeStoredWidget(descriptor) {
+function makeStoredWidget(descriptor, node) {
+    const visibleValue =
+        descriptor.name === "text" && node
+            ? readCustomTextArea(node)
+            : undefined;
     return {
         key: descriptor.key,
         name: descriptor.name,
         ownerName: descriptor.ownerName,
         label: descriptor.label,
         type: descriptor.type,
-        value: descriptor.propertyValue !== undefined ? descriptor.propertyValue : descriptor.widget.value,
+        value:
+            descriptor.propertyValue !== undefined
+                ? descriptor.propertyValue
+                : visibleValue !== undefined
+                    ? visibleValue
+                    : descriptor.widget.value,
     };
 }
 
@@ -314,7 +362,7 @@ function makeTarget(node, descriptors) {
         nodeId: String(node.id),
         nodeType: String(node.type || ""),
         nodeTitle: nodeTitle(node),
-        widgets: descriptors.map(makeStoredWidget),
+        widgets: descriptors.map((descriptor) => makeStoredWidget(descriptor, node)),
     };
 }
 
@@ -434,13 +482,17 @@ function updatePresetValues(controller) {
                 errors.push(`${nodeTitle(node)} / ${stored.label || stored.name}：控件不存在或已不可手动调节`);
                 continue;
             }
-            captures.push({ stored, descriptor });
+            captures.push({ stored, descriptor, node });
         }
     }
     if (errors.length) throw new Error(describeErrorList("预设未更新，请先处理以下问题：", errors));
     if (!captures.length) throw new Error("当前预设没有可更新的参数。");
     runGraphChange(controller, () => {
-        for (const { stored, descriptor } of captures) stored.value = descriptor.widget.value;
+        for (const { stored, descriptor, node } of captures) {
+            const visibleValue =
+                descriptor.name === "text" ? readCustomTextArea(node) : undefined;
+            stored.value = visibleValue !== undefined ? visibleValue : descriptor.widget.value;
+        }
     });
 }
 
