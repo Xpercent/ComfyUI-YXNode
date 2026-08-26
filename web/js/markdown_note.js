@@ -1,41 +1,43 @@
 const { app } = window.comfyAPI.app;
-const { LiteGraph, LGraphCanvas, LGraphNode } = window;
+const { api } = window.comfyAPI.api;
+const { LGraphCanvas } = window;
 
 const NODE_TYPE = "YXMarkdownNote";
+const UPDATE_EVENT = "yxnode.markdown-note.updated";
+
+function findNode(nodeId) {
+    const numericId = Number(nodeId);
+    return app.graph?.getNodeById?.(Number.isNaN(numericId) ? nodeId : numericId);
+}
+
+api.addEventListener(UPDATE_EVENT, ({ detail }) => {
+    const node = findNode(detail?.node_id);
+    if (!node || node.type !== NODE_TYPE || typeof detail?.text !== "string") return;
+
+    const textWidget = node.widgets?.find((item) => item.name === "text");
+    if (!textWidget || textWidget.value === detail.text) return;
+
+    textWidget.value = detail.text;
+    textWidget.callback?.(detail.text, app.canvas, node);
+    node.graph?.change?.();
+    node.setDirtyCanvas?.(true, true);
+});
 
 app.registerExtension({
     name: "YXNode.MarkdownNote",
-    registerCustomNodes() {
-        if (LiteGraph.registered_node_types[NODE_TYPE]) return;
+    async beforeRegisterNodeDef(nodeType, nodeData) {
+        if (nodeData.name !== NODE_TYPE) return;
 
-        // Ported from ComfyUI_frontend/src/extensions/core/noteNode.ts.
-        class MarkdownNoteNode extends LGraphNode {
-            static title = "Markdown Note";
+        const textInput = nodeData.input?.required?.text;
+        if (textInput) textInput[0] = "MARKDOWN";
 
-            groupcolor = LGraphCanvas.node_colors.yellow.groupcolor;
-
-            constructor(title) {
-                super(title);
-
-                this.color = LGraphCanvas.node_colors.yellow.color;
-                this.bgcolor = LGraphCanvas.node_colors.yellow.bgcolor;
-
-                if (!this.properties) {
-                    this.properties = { text: "" };
-                }
-                app.widgets.MARKDOWN(
-                    this,
-                    "text",
-                    ["STRING", { default: this.properties.text }],
-                    app,
-                );
-
-                this.serialize_widgets = true;
-                this.isVirtualNode = true;
-            }
-        }
-
-        LiteGraph.registerNodeType(NODE_TYPE, MarkdownNoteNode);
-        MarkdownNoteNode.category = "YXNode";
+        nodeType.prototype.groupcolor = LGraphCanvas.node_colors.yellow.groupcolor;
+        const originalOnNodeCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function () {
+            originalOnNodeCreated?.apply(this, arguments);
+            this.color = LGraphCanvas.node_colors.yellow.color;
+            this.bgcolor = LGraphCanvas.node_colors.yellow.bgcolor;
+            this.serialize_widgets = true;
+        };
     },
 });

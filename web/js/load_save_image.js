@@ -8,6 +8,7 @@ const YX_NODE_TYPES = new Set([
     "JoinStringMulti",
     "CLIPTextEncodePositiveNegative",
     "PersistentTextPassthrough",
+    "YXMarkdownNote",
     "LoadSaveImage",
     "RegexText",
 ]);

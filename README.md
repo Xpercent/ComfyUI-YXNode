@@ -74,9 +74,9 @@ delimiter = ", "
 
 ### Markdown Note
 
-移植自 ComfyUI 官方 Markdown Note，支持 Markdown 编辑和渲染。内容随工作流
-保存，节点仅用于备注，不参与工作流执行。节点位于 ComfyUI 节点菜单的 `YXNode`
-分类中。
+移植自 ComfyUI 官方 Markdown Note，支持 Markdown 编辑和渲染。可连接 `STRING`
+到 `input` 接口，执行后传入内容会写入 Markdown 编辑器并随工作流保存。节点没有
+输出接口，位于 ComfyUI 节点菜单的 `YXNode` 分类中。
 
 ## 工作流预设
 

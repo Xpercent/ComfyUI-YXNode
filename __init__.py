@@ -87,6 +87,7 @@ class CLIPTextEncodePositiveNegative:
 
 
 from .text_passthrough import PersistentTextPassthrough
+from .markdown_note import MarkdownNote
 from .image_load_save import LoadSaveImage
 from .regex_text import RegexText
 
@@ -94,6 +95,7 @@ NODE_CLASS_MAPPINGS = {
     "JoinStringMulti": JoinStringMulti,
     "CLIPTextEncodePositiveNegative": CLIPTextEncodePositiveNegative,
     "PersistentTextPassthrough": PersistentTextPassthrough,
+    "YXMarkdownNote": MarkdownNote,
     "LoadSaveImage": LoadSaveImage,
     "RegexText": RegexText,
 }
@@ -102,6 +104,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "JoinStringMulti": "Join String Multi",
     "CLIPTextEncodePositiveNegative": "CLIP Text Encode Positive Negative",
     "PersistentTextPassthrough": "Persistent Text Passthrough",
+    "YXMarkdownNote": "Markdown Note",
     "LoadSaveImage": "Load Save Image",
     "RegexText": "Regex Text",
 }
