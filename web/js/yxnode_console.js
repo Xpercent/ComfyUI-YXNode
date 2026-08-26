@@ -74,8 +74,9 @@ function installStyles() {
         .yx-wp-node-title strong { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
         .yx-wp-node-title span { flex: 0 0 auto; color: var(--descrip-text, #929292); font-size: 11px; }
         .yx-wp-fields { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px 14px; }
-        .yx-wp-field { min-width: 0; display: grid; grid-template-columns: 18px minmax(0,1fr); align-items: center; gap: 8px; min-height: 30px; color: var(--input-text, #ddd); font-size: 13px; cursor: pointer; }
+        .yx-wp-field { min-width: 0; display: grid; grid-template-columns: 18px minmax(0,1fr) minmax(60px,1fr); align-items: center; gap: 8px; min-height: 30px; color: var(--input-text, #ddd); font-size: 13px; cursor: pointer; }
         .yx-wp-field span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .yx-wp-field-value { color: var(--descrip-text, #999); text-align: right; }
         .yx-wp-field input { margin: 0; accent-color: #4e9b6d; }
         .yx-wp-warning { margin: 0 0 14px; border-left: 3px solid #c28b42; padding: 9px 11px; background: rgba(194,139,66,.09); color: #ddb77c; font-size: 12px; line-height: 1.5; }
 
@@ -245,7 +246,7 @@ class YXNodeConsole {
 
         const targetCount = preset.targets?.length || 0;
         const paramCount = (preset.targets || []).reduce((acc, t) => acc + (t.widgets?.length || 0), 0);
-        card.append(element("p", "", preset.note || "暂无备注"));
+        if (preset.note) card.append(element("p", "", preset.note));
         card.append(
             element(
                 "div",
@@ -380,8 +381,13 @@ class YXNodeConsole {
                 const display = descriptor.ownerName
                     ? `${descriptor.label} (${descriptor.ownerName})`
                     : descriptor.label;
-                label.append(checkbox, element("span", "", display));
-                label.title = `${descriptor.name}: ${String(descriptor.widget.value)}`;
+                const value = String(descriptor.widget.value);
+                label.append(
+                    checkbox,
+                    element("span", "yx-wp-field-name", display),
+                    element("span", "yx-wp-field-value", value),
+                );
+                label.title = `${descriptor.name}: ${value}`;
                 fields.append(label);
                 rows.push({ node, descriptor, checkbox });
             }
