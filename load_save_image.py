@@ -4,6 +4,7 @@ import os
 
 import folder_paths
 import nodes
+from comfy_execution.graph_utils import ExecutionBlocker
 
 
 class LoadSaveImage:
@@ -22,9 +23,11 @@ class LoadSaveImage:
                     "STRING",
                     {"default": "ComfyUI", "tooltip": "Saved image filename prefix."},
                 ),
-                "load_image": (sorted(files), {"image_upload": True}),
             },
-            "optional": {"image": ("IMAGE",)},
+            "optional": {
+                "load_image": (["", *sorted(files)], {"image_upload": True}),
+                "image": ("IMAGE",),
+            },
             "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
         }
 
@@ -35,28 +38,35 @@ class LoadSaveImage:
     CATEGORY = "YXNode"
     ESSENTIALS_CATEGORY = "YXNode"
 
+    @classmethod
+    def VALIDATE_INPUTS(cls, load_image=""):
+        if not load_image:
+            return True
+        return nodes.LoadImage.VALIDATE_INPUTS(load_image)
+
     def __init__(self):
         self._saver = nodes.SaveImage()
 
     def load_save_image(
-        self, filename_prefix, load_image, image=None, prompt=None, extra_pnginfo=None
+        self, filename_prefix, load_image="", image=None, prompt=None, extra_pnginfo=None
     ):
-        if image is None:
+        linked_image = image is not None
+        if not linked_image:
+            if not load_image:
+                return ExecutionBlocker(None)
             image = nodes.LoadImage().load_image(load_image)[0]
 
-        output = self._saver.save_images(
+        ui = self._saver.save_images(
             image,
             filename_prefix,
             prompt=prompt,
             extra_pnginfo=extra_pnginfo,
-        )
-        saved = output["ui"]["images"][0]
-        path = os.path.join(
-            folder_paths.get_output_directory(),
-            saved["subfolder"],
-            saved["filename"],
-        )
+        )["ui"]
+        saved = ui["images"][0]
+        relative_path = os.path.join(saved["subfolder"], saved["filename"])
+        if linked_image:
+            ui["load_image"] = [relative_path.replace(os.sep, "/") + " [output]"]
         return {
-            "ui": output["ui"],
-            "result": (image, path),
+            "ui": ui,
+            "result": (image, os.path.join(folder_paths.get_output_directory(), relative_path)),
         }
