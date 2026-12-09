@@ -22,12 +22,8 @@ app.registerExtension({
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (nodeData.name !== "LoadSaveImage") return;
 
-        // ComfyUI only adds upload widgets automatically for required inputs.
-        const optional = nodeData.input.optional;
-        optional.upload ??= [
-            "IMAGEUPLOAD",
-            { ...optional.load_image[1], imageInputName: "load_image" },
-        ];
+        // The combo is optional even when no IMAGE is connected.
+        nodeData.input.optional.upload = ["IMAGEUPLOAD", { imageInputName: "load_image" }];
 
         const originalCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
@@ -39,6 +35,12 @@ app.registerExtension({
             preview.serialize = true;
             this.__yxSavedPreviewWidget = preview;
 
+            const upload = this.widgets.find((widget) => widget.name === "upload");
+            upload.options = {
+                ...upload.options,
+                surfaces: { ...upload.options.surfaces, vueNode: "shown" },
+            };
+
             const node = this;
             const file = getFileWidget(node);
             file.options.getOptionLabel = (value) =>
@@ -47,7 +49,8 @@ app.registerExtension({
                     : value ?? "";
             file.serializeValue = (executableNode) => {
                 const slot = executableNode.inputs.findIndex((input) => input.name === "image");
-                return slot !== -1 && executableNode.resolveInput(slot) ? "" : file.value;
+                if (slot !== -1 && executableNode.resolveInput(slot)) return undefined;
+                return file.value || undefined;
             };
             const originalCallback = file.callback;
             file.callback = function () {

@@ -25,7 +25,7 @@ class LoadSaveImage:
                 ),
             },
             "optional": {
-                "load_image": (["", *sorted(files)], {"image_upload": True}),
+                "load_image": (["", *sorted(files)],),
                 "image": ("IMAGE",),
             },
             "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
