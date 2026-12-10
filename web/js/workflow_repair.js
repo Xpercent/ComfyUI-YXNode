@@ -1,13 +1,7 @@
 import { app } from "../../../scripts/app.js";
 
 const TITLE = "YXNode 工作流修复";
-const MODEL_INPUT = /^(?:ckpt|checkpoint|unet|diffusion_model|(?:text_encoder|clip)\d*|clip_vision|vae|lora|control_net|controlnet|upscale_model|style_model|gligen|model|unet_gguf|clip_gguf)(?:_name|_file|_path|_\d+)?$/i;
-const MODEL_FILE = /\.(?:safetensors|gguf|ckpt|pt|pth|bin|onnx|sft|pkl|pt2)$/i;
 const RESOURCE_ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$|(?:resource|asset|file|media):)/i;
-const MEDIA_INPUT = new Map([
-    ["LoadImage", "image"], ["LoadImageMask", "image"], ["LoadImageOutput", "image"],
-    ["LoadSaveImage", "load_image"], ["LoadAudio", "audio"], ["LoadVideo", "file"],
-]);
 
 let card;
 let notice;
@@ -44,18 +38,6 @@ function comboValues(widget) {
     return typeof values === "function" ? values.call(options, widget) ?? [] : [];
 }
 
-function fileOptions(node, widget) {
-    if (widget.type !== "combo" || widget.serialize === false || typeof widget.value !== "string" || !widget.value) return;
-    if (node.inputs?.some((input) => (input.widget?.name ?? input.name) === widget.name && input.link != null)) return;
-    const media = MEDIA_INPUT.get(node.type) === widget.name;
-    const model = MODEL_INPUT.test(widget.name) && MODEL_FILE.test(widget.value);
-    if (!media && !model) return;
-    const values = comboValues(widget);
-    const key = pathKey(widget.value);
-    if (values.some((value) => typeof value === "string" && pathKey(value) === key)) return;
-    return { kind: media ? "资源" : "模型", values: values.filter((value) =>
-        typeof value === "string" && (media ? /\.[\w]+(?: \[(?:input|output|temp)\])?$/i.test(value) : MODEL_FILE.test(value))) };
-}
 
 function scan(root) {
     const registry = LiteGraph.registered_node_types;
@@ -68,23 +50,14 @@ function scan(root) {
         for (const node of graph.nodes) {
             orphans += orphanedSlots(node.last_serialization ?? node, hasLink);
             const type = node.last_serialization?.type ?? node.type;
-            if (graph.subgraphs.has(type)) continue;
-            if (!Object.hasOwn(registry, type)) {
-                issues.push({ graph, node, kind: RESOURCE_ID.test(type) ? "资源引用" : "节点", type });
-                continue;
-            }
-            for (const widget of node.widgets ?? []) {
-                const file = fileOptions(node, widget);
-                if (file) issues.push({ graph, node, widget, value: widget.value, ...file });
-            }
+            if (graph.subgraphs.has(type) || RESOURCE_ID.test(type)) continue;
+            if (!Object.hasOwn(registry, type)) issues.push({ graph, node, kind: "节点", type });
         }
     }
     return { issues, orphans };
 }
 
-function pathKey(value) {
-    return value.replaceAll("\\", "/");
-}
+
 
 function words(value) {
     return value.normalize("NFKC").replace(/([a-z\d])([A-Z])/g, "$1 $2").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -110,9 +83,6 @@ function nameMatcher(name) {
     };
 }
 
-function filename(path) {
-    return pathKey(path).split("/").at(-1).replace(/ \[(?:input|output|temp)\]$/i, "").replace(/\.[^.]+$/, "");
-}
 
 function rank(items, score) {
     return items.map((item) => ({ item, score: score(item) })).sort((a, b) => b.score - a.score);
@@ -179,6 +149,64 @@ function slotMap(previous = [], next = [], links, endpoint) {
         used.add(slot);
     }
     return result;
+}
+function interfaceScore(previous, candidate) {
+    const shape = candidate.serialize();
+    let matched = 0;
+    let total = 0;
+    for (const [oldSlots, nextSlots] of [
+        [previous.inputs ?? [], shape.inputs ?? []],
+        [previous.outputs ?? [], shape.outputs ?? []],
+    ]) {
+        if (!oldSlots.length) continue;
+        const names = (slot) => words(slot.widget?.name ?? slot.name ?? "").join("");
+        const compatible = (from, to) => from.type === to.type || LiteGraph.isValidConnection(from.type, to.type);
+        const edges = oldSlots.map((from) => nextSlots.map((to, index) => ({ index,
+            score: (names(from) && names(from) === names(to) ? 2 : 0) + (from.type === to.type ? 1 : 0),
+        })).filter(({ index }) => compatible(from, nextSlots[index])).sort((a, b) => b.score - a.score));
+        const assigned = new Array(nextSlots.length).fill(-1);
+        const assign = (source, seen) => {
+            for (const { index } of edges[source]) {
+                if (seen.has(index)) continue;
+                seen.add(index);
+                if (assigned[index] < 0 || assign(assigned[index], seen)) {
+                    assigned[index] = source;
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (let source = 0; source < oldSlots.length; source++) {
+            if (assign(source, new Set())) matched++;
+        }
+        total += Math.max(oldSlots.length, nextSlots.length);
+    }
+    return total ? matched / total : 1;
+}
+function nodeChoices(node, missingType, graph, candidates) {
+    const match = nodeNameMatcher(missingType);
+    const previous = node.serialize();
+    const links = incidentLinks(node.id, graph.links.values(), graph.floatingLinks?.values());
+    const nearby = rank(Object.entries(LiteGraph.registered_node_types), ([type, ctor]) =>
+        Math.max(match(type), match(ctor.title ?? type))).filter(({ score }) => score >= 0.18).slice(0, 24);
+    const choices = [];
+    for (const { item: [type, ctor], score } of nearby) {
+        try {
+            if (!candidates.has(type)) candidates.set(type, LiteGraph.createNode(type));
+            const candidate = candidates.get(type);
+            if (!candidate) continue;
+            const { dropped, resetsWidgets } = replacement(previous, type, links, candidate);
+            const interfaces = interfaceScore(previous, candidate);
+            const details = [dropped.size ? `应用后会断开 ${dropped.size} 条无法匹配的连线，请在副本中检查。` : "可保留现有连线。",
+                `接口匹配 ${Math.round(interfaces * 100)}%`,
+                resetsWidgets ? "无法迁移的参数将使用候选节点的默认值。" : ""].filter(Boolean).join(" · ");
+            const title = ctor.title && ctor.title !== type ? `${ctor.title} (${type})` : type;
+            choices.push({ value: type, label: title, details, dropped, resetsWidgets, score, interfaces });
+        } catch (error) {
+            console.warn(`[${TITLE}] 无法检查候选节点 ${type}`, error);
+        }
+    }
+    return choices.sort((a, b) => a.dropped.size - b.dropped.size || b.interfaces - a.interfaces || b.score - a.score).slice(0, 6);
 }
 
 function acceptsWidgetValue(widget, value) {
@@ -267,29 +295,6 @@ function replacement(previous, type, links, candidate) {
     return { data, kept, dropped, resetsWidgets };
 }
 
-function nodeChoices(node, missingType, graph, candidates) {
-    const match = nodeNameMatcher(missingType);
-    const previous = node.serialize();
-    const links = incidentLinks(node.id, graph.links.values(), graph.floatingLinks?.values());
-    const nearby = rank(Object.entries(LiteGraph.registered_node_types), ([type, ctor]) =>
-        Math.max(match(type), match(ctor.title ?? type))).filter(({ score }) => score >= 0.18).slice(0, 24);
-    const choices = [];
-    for (const { item: [type, ctor], score } of nearby) {
-        try {
-            if (!candidates.has(type)) candidates.set(type, LiteGraph.createNode(type));
-            const candidate = candidates.get(type);
-            if (!candidate) continue;
-            const { dropped, resetsWidgets } = replacement(previous, type, links, candidate);
-            const details = [dropped.size ? `应用后会断开 ${dropped.size} 条无法匹配的连线，请在副本中检查。` : "可保留现有连线。",
-                resetsWidgets ? "无法迁移的参数将使用候选节点的默认值。" : ""].filter(Boolean).join("");
-            const title = ctor.title && ctor.title !== type ? `${ctor.title} (${type})` : type;
-            choices.push({ value: type, label: title, details, dropped, resetsWidgets, score });
-        } catch (error) {
-            console.warn(`[${TITLE}] 无法检查候选节点 ${type}`, error);
-        }
-    }
-    return choices.sort((a, b) => a.dropped.size - b.dropped.size || b.score - a.score).slice(0, 6);
-}
 
 function element(tag, text) {
     const el = document.createElement(tag);
@@ -415,30 +420,22 @@ function updateLinks(scope, { kept, dropped }) {
     }
 }
 
-function applyChoice(root, scopes, { graph, node, widget, value, type }, choice) {
+function applyChoice(root, scopes, { graph, node, type }, choice) {
     const next = choice.value;
     if (graph.getNodeById(node.id) !== node) return 0;
     const scope = graph === root ? scopes[0] : scopes.find(({ id }) => id === graph.id);
     const index = scope?.nodes.findIndex((entry) => String(entry.id) === String(node.id) && entry.type === (type ?? node.type));
     if (index == null || index < 0) return 0;
     const entry = scope.nodes[index];
-    if (widget) {
-        if (widget.value !== value || !fileOptions(node, widget)?.values.includes(next)) return 0;
-        const widgetIndex = node.widgets.filter((item) => item.serialize !== false).indexOf(widget);
-        if (widgetIndex < 0 || entry.widgets_values?.[widgetIndex] !== value) return 0;
-        entry.widgets_values = entry.widgets_values.with(widgetIndex, next);
-        if (entry.widgets_values_named) entry.widgets_values_named = { ...entry.widgets_values_named, [widget.name]: next };
-    } else {
-        const candidate = LiteGraph.createNode(next);
-        if (!candidate) return 0;
-        const links = incidentLinks(entry.id, scope.links, scope.floatingLinks);
-        const result = replacement(entry, next, links, candidate);
-        if ((result.resetsWidgets && !choice.resetsWidgets) || [...result.dropped].some((id) => !choice.dropped.has(id))) {
-            throw new Error("连线或参数已变化，请复查后重新选择候选节点。");
-        }
-        scope.nodes[index] = result.data;
-        updateLinks(scope, result);
+    const candidate = LiteGraph.createNode(next);
+    if (!candidate) return 0;
+    const links = incidentLinks(entry.id, scope.links, scope.floatingLinks);
+    const result = replacement(entry, next, links, candidate);
+    if ((result.resetsWidgets && !choice.resetsWidgets) || [...result.dropped].some((id) => !choice.dropped.has(id))) {
+        throw new Error("连线或参数已变化，请复查后重新选择候选节点。");
     }
+    scope.nodes[index] = result.data;
+    updateLinks(scope, result);
     return 1;
 }
 
@@ -489,11 +486,11 @@ function candidateList(root, issue, choices) {
         Object.assign(row.style, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" });
         const info = element("div");
         info.style.minWidth = "0";
-        const similarity = `相似度 ${Math.round(Math.min(1, choice.score) * 100)}%`;
+        const similarity = `名称相似度 ${Math.round(Math.min(1, choice.score) * 100)}%`;
         info.append(element("div", `${index + 1}. ${choice.label}`),
             element("small", choice.details ? `${similarity} · ${choice.details}` : similarity));
         const replace = button("替换", () => {
-            const message = `将 ${issue.value ?? issue.type} 替换为 ${choice.label}，并打开修复副本。原工作流不变。`;
+            const message = `将 ${issue.type} 替换为 ${choice.label}，并打开修复副本。原工作流不变。`;
             if (window.confirm([message, choice.details].filter(Boolean).join("\n"))) {
                 return openCopy(root, (scopes) => applyChoice(root, scopes, issue, choice));
             }
@@ -511,21 +508,18 @@ function render(root = app.rootGraph) {
     const { issues, orphans } = scan(root);
     const candidates = new Map();
     const status = element("p", issues.length || orphans
-        ? `缺失节点、模型或资源 ${issues.length} 项；悬空端口引用 ${orphans} 个。`
-        : "未发现缺失节点、模型、资源或悬空端口引用。");
+        ? `缺失节点 ${issues.length} 项；悬空端口引用 ${orphans} 个。`
+        : "未发现缺失节点或悬空端口引用。");
     body.replaceChildren(status);
     for (const issue of issues) {
-        const { graph, node, widget, value, type, kind } = issue;
+        const { graph, node, type } = issue;
         const row = element("article");
         Object.assign(row.style, { borderTop: "1px solid var(--border-color, GrayText)", padding: "0.65rem 0", overflowWrap: "anywhere" });
         const location = graph === root ? `#${node.id}` : `${graph.name} / #${node.id}`;
-        row.append(element("p", `${location} ${node.title || node.type} · 缺失${kind}${widget ? ` / ${widget.name}` : ""}：${value ?? type}`));
-        const matchFile = widget && nameMatcher(filename(value));
-        const choices = widget ? rank(issue.values, (file) => matchFile(filename(file))).slice(0, 8)
-            .map(({ item, score }) => ({ value: item, label: item, score })) : kind === "节点" ? nodeChoices(node, type, graph, candidates) : [];
+        row.append(element("p", `${location} ${node.title || node.type} · 缺失节点：${type}`));
+        const choices = nodeChoices(node, type, graph, candidates);
         if (!choices.length) {
-            row.append(element("small", widget ? "该控件没有可用的本地候选。" : kind === "节点"
-                ? "没有找到名称相近的本地节点。请安装原节点包或手动替换。" : "请补齐原资源。"));
+            row.append(element("small", "没有找到名称相近的本地节点。请安装原节点包或手动替换。"));
         } else {
             row.append(candidateList(root, issue, choices));
         }
