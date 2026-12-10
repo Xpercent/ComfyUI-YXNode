@@ -5,6 +5,7 @@ const RESOURCE_ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$|(?:resource|a
 
 let card;
 let notice;
+let candidateMode = "name";
 
 function graphScopes(root) {
     return [root, ...root.subgraphs.values()];
@@ -150,8 +151,7 @@ function slotMap(previous = [], next = [], links, endpoint) {
     }
     return result;
 }
-function interfaceScore(previous, candidate) {
-    const shape = candidate.serialize();
+function interfaceScore(previous, shape) {
     let matched = 0;
     let total = 0;
     for (const [oldSlots, nextSlots] of [
@@ -183,30 +183,62 @@ function interfaceScore(previous, candidate) {
     }
     return total ? matched / total : 1;
 }
-function nodeChoices(node, missingType, graph, candidates) {
+
+function nodeDataShape(ctor) {
+    const data = ctor.nodeData ?? ctor.prototype?.nodeData;
+    if (!data) return;
+    const slotType = (spec) => {
+        const type = typeof spec === "string" ? spec : Array.isArray(spec) ? spec[0] : spec?.type ?? spec?.inputType ?? spec?.name;
+        return Array.isArray(type) ? type.join(",") : typeof type === "string" ? type : "";
+    };
+    const inputs = [];
+    for (const group of [data.input?.required, data.input?.optional]) {
+        if (!group || typeof group !== "object") continue;
+        for (const [name, spec] of Object.entries(group)) inputs.push({ name, type: slotType(spec) });
+    }
+    const outputs = (Array.isArray(data.output) ? data.output : []).map((type, index) => ({
+        name: data.output_name?.[index] ?? data.output_names?.[index] ?? "",
+        type: slotType(type),
+    }));
+    return inputs.length || outputs.length ? { inputs, outputs } : undefined;
+}
+
+function nodeChoices(node, missingType, graph, candidates, mode = candidateMode) {
+    const registry = Object.entries(LiteGraph.registered_node_types);
     const match = nodeNameMatcher(missingType);
     const previous = node.serialize();
+    const oldSlots = (previous.inputs?.length ?? 0) + (previous.outputs?.length ?? 0);
+    if (mode === "interface" && !oldSlots) return [];
     const links = incidentLinks(node.id, graph.links.values(), graph.floatingLinks?.values());
-    const nearby = rank(Object.entries(LiteGraph.registered_node_types), ([type, ctor]) =>
-        Math.max(match(type), match(ctor.title ?? type))).filter(({ score }) => score >= 0.18).slice(0, 24);
+    const nearby = mode === "interface"
+        ? rank(registry, ([, ctor]) => {
+            const shape = nodeDataShape(ctor);
+            return shape ? interfaceScore(previous, shape) : 0;
+        }).filter(({ score }) => score > 0).slice(0, 32)
+        : rank(registry, ([type, ctor]) => Math.max(match(type), match(ctor.title ?? type)))
+            .filter(({ score }) => score >= 0.18).slice(0, 24);
     const choices = [];
-    for (const { item: [type, ctor], score } of nearby) {
+    for (const { item: [type, ctor] } of nearby) {
         try {
             if (!candidates.has(type)) candidates.set(type, LiteGraph.createNode(type));
             const candidate = candidates.get(type);
             if (!candidate) continue;
             const { dropped, resetsWidgets } = replacement(previous, type, links, candidate);
-            const interfaces = interfaceScore(previous, candidate);
-            const details = [dropped.size ? `应用后会断开 ${dropped.size} 条无法匹配的连线，请在副本中检查。` : "可保留现有连线。",
-                `接口匹配 ${Math.round(interfaces * 100)}%`,
-                resetsWidgets ? "无法迁移的参数将使用候选节点的默认值。" : ""].filter(Boolean).join(" · ");
+            const interfaces = interfaceScore(previous, candidate.serialize());
+            if (mode === "interface" && interfaces <= 0) continue;
+            const score = Math.max(match(type), match(ctor.title ?? type));
+            const details = [dropped.size ? `应用后会断开 ${dropped.size} 条无法匹配的连线，请在副本中检查。` : "",
+                `接口匹配 ${Math.round(interfaces * 100)}%`].filter(Boolean).join(" · ");
             const title = ctor.title && ctor.title !== type ? `${ctor.title} (${type})` : type;
             choices.push({ value: type, label: title, details, dropped, resetsWidgets, score, interfaces });
         } catch (error) {
             console.warn(`[${TITLE}] 无法检查候选节点 ${type}`, error);
         }
     }
-    return choices.sort((a, b) => a.dropped.size - b.dropped.size || b.interfaces - a.interfaces || b.score - a.score).slice(0, 6);
+    const compareMode = mode === "interface"
+        ? (a, b) => b.interfaces - a.interfaces || b.score - a.score
+        : (a, b) => b.score - a.score || b.interfaces - a.interfaces;
+    return choices.sort((a, b) => a.dropped.size - b.dropped.size || compareMode(a, b)).slice(0, 6);
 }
 
 function acceptsWidgetValue(widget, value) {
@@ -489,12 +521,7 @@ function candidateList(root, issue, choices) {
         const similarity = `名称相似度 ${Math.round(Math.min(1, choice.score) * 100)}%`;
         info.append(element("div", `${index + 1}. ${choice.label}`),
             element("small", choice.details ? `${similarity} · ${choice.details}` : similarity));
-        const replace = button("替换", () => {
-            const message = `将 ${issue.type} 替换为 ${choice.label}，并打开修复副本。原工作流不变。`;
-            if (window.confirm([message, choice.details].filter(Boolean).join("\n"))) {
-                return openCopy(root, (scopes) => applyChoice(root, scopes, issue, choice));
-            }
-        });
+        const replace = button("替换", () => openCopy(root, (scopes) => applyChoice(root, scopes, issue, choice)));
         replace.setAttribute("aria-label", `替换为 ${choice.label}`);
         replace.style.flexShrink = "0";
         row.append(info, replace);
@@ -502,7 +529,27 @@ function candidateList(root, issue, choices) {
     }
     return list;
 }
-
+function candidateModeNav(root) {
+    const nav = element("nav");
+    nav.setAttribute("aria-label", "候选节点初筛方式");
+    Object.assign(nav.style, { display: "flex", gap: "4px", padding: "4px", marginBottom: "8px",
+        borderBottom: "1px solid var(--border-color, GrayText)" });
+    for (const [mode, label] of [["name", "按名称初筛"], ["interface", "按接口初筛"]]) {
+        const tab = button(label, () => {
+            if (candidateMode === mode) return;
+            candidateMode = mode;
+            render(root);
+        });
+        tab.setAttribute("aria-pressed", String(candidateMode === mode));
+        Object.assign(tab.style, {
+            padding: "5px 10px", border: "0",
+            borderBottom: candidateMode === mode ? "2px solid var(--primary-color, #4da3ff)" : "2px solid transparent",
+            background: "transparent", color: "inherit", opacity: candidateMode === mode ? "1" : "0.72",
+        });
+        nav.append(tab);
+    }
+    return nav;
+}
 function render(root = app.rootGraph) {
     const { panel, body, footer } = (card ??= createCard());
     const { issues, orphans } = scan(root);
@@ -510,16 +557,19 @@ function render(root = app.rootGraph) {
     const status = element("p", issues.length || orphans
         ? `缺失节点 ${issues.length} 项；悬空端口引用 ${orphans} 个。`
         : "未发现缺失节点或悬空端口引用。");
-    body.replaceChildren(status);
+    body.replaceChildren(...(issues.length ? [candidateModeNav(root)] : []), status);
     for (const issue of issues) {
         const { graph, node, type } = issue;
         const row = element("article");
         Object.assign(row.style, { borderTop: "1px solid var(--border-color, GrayText)", padding: "0.65rem 0", overflowWrap: "anywhere" });
         const location = graph === root ? `#${node.id}` : `${graph.name} / #${node.id}`;
         row.append(element("p", `${location} ${node.title || node.type} · 缺失节点：${type}`));
-        const choices = nodeChoices(node, type, graph, candidates);
+        const choices = nodeChoices(node, type, graph, candidates, candidateMode);
         if (!choices.length) {
-            row.append(element("small", "没有找到名称相近的本地节点。请安装原节点包或手动替换。"));
+            const message = candidateMode === "interface"
+                ? "没有可用的接口相似候选，或原/候选节点接口信息不足；可切换到名称初筛。"
+                : "没有找到名称相近的本地节点。请安装原节点包或手动替换。";
+            row.append(element("small", message));
         } else {
             row.append(candidateList(root, issue, choices));
         }
@@ -531,6 +581,7 @@ function render(root = app.rootGraph) {
     panel.style.display = "flex";
     keepCardOnScreen(panel);
 }
+
 
 app.registerExtension({
     name: "YXNode.WorkflowRepair",
