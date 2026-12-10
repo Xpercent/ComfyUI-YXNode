@@ -1,4 +1,4 @@
-"""Load an image or pass one through, then save and preview it."""
+"""Load an uploaded image or pass one through, then save and preview it."""
 
 import os
 
@@ -10,13 +10,6 @@ from comfy_execution.graph_utils import ExecutionBlocker
 class LoadSaveImage:
     @classmethod
     def INPUT_TYPES(cls):
-        input_dir = folder_paths.get_input_directory()
-        files = [
-            filename
-            for filename in os.listdir(input_dir)
-            if os.path.isfile(os.path.join(input_dir, filename))
-        ]
-        files = folder_paths.filter_files_content_types(files, ["image"])
         return {
             "required": {
                 "filename_prefix": (
@@ -25,7 +18,7 @@ class LoadSaveImage:
                 ),
             },
             "optional": {
-                "load_image": (["", *sorted(files)],),
+                "load_image": ([""],),
                 "image": ("IMAGE",),
             },
             "hidden": {"prompt": "PROMPT", "extra_pnginfo": "EXTRA_PNGINFO"},
@@ -50,8 +43,7 @@ class LoadSaveImage:
     def load_save_image(
         self, filename_prefix, load_image="", image=None, prompt=None, extra_pnginfo=None
     ):
-        linked_image = image is not None
-        if not linked_image:
+        if image is None:
             if not load_image:
                 return ExecutionBlocker(None)
             image = nodes.LoadImage().load_image(load_image)[0]
@@ -64,8 +56,6 @@ class LoadSaveImage:
         )["ui"]
         saved = ui["images"][0]
         relative_path = os.path.join(saved["subfolder"], saved["filename"])
-        if linked_image:
-            ui["load_image"] = [relative_path.replace(os.sep, "/") + " [output]"]
         return {
             "ui": ui,
             "result": (image, os.path.join(folder_paths.get_output_directory(), relative_path)),

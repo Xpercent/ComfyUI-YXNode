@@ -1,6 +1,5 @@
 import { app } from "../../../scripts/app.js";
 
-const outputSuffix = " [output]";
 const restoringPreviews = new WeakSet();
 
 function nodeOutputKey(node) {
@@ -8,32 +7,27 @@ function nodeOutputKey(node) {
     return graph.isRootGraph ? String(id) : `${graph.id}:${id}`;
 }
 
-function getFileWidget(node) {
-    return node.widgets.find((widget) => widget.name === "load_image");
-}
-
-function addFileOption(file, value) {
-    const values = file.options.values;
-    if (!values.includes(value)) file.options.values = [...values, value];
-}
-
 app.registerExtension({
     name: "YXNode.LoadSaveImagePreview",
     beforeRegisterNodeDef(nodeType, nodeData) {
         if (nodeData.name !== "LoadSaveImage") return;
 
-        // The combo is optional even when no IMAGE is connected.
         nodeData.input.optional.upload = ["IMAGEUPLOAD", { imageInputName: "load_image" }];
 
         const originalCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = originalCreated?.apply(this, arguments);
-            const preview = this.addWidget("text", "__yx_saved_preview", "", () => {}, {
-                serialize: false,
-            });
-            preview.hidden = true;
-            preview.serialize = true;
-            this.__yxSavedPreviewWidget = preview;
+            const file = this.widgets.find((widget) => widget.name === "load_image");
+            file.hidden = true;
+            file.options = {
+                ...file.options,
+                surfaces: { canvas: "never", vueNode: "never", panel: "never" },
+            };
+            file.serializeValue = (executableNode) => {
+                const slot = executableNode.inputs.findIndex((input) => input.name === "image");
+                if (slot !== -1 && executableNode.resolveInput(slot)) return undefined;
+                return file.value || undefined;
+            };
 
             const upload = this.widgets.find((widget) => widget.name === "upload");
             upload.options = {
@@ -41,28 +35,20 @@ app.registerExtension({
                 surfaces: { ...upload.options.surfaces, vueNode: "shown" },
             };
 
-            const node = this;
-            const file = getFileWidget(node);
-            file.options.getOptionLabel = (value) =>
-                value?.endsWith(outputSuffix)
-                    ? value.slice(value.lastIndexOf("/") + 1, -outputSuffix.length)
-                    : value ?? "";
-            file.serializeValue = (executableNode) => {
-                const slot = executableNode.inputs.findIndex((input) => input.name === "image");
-                if (slot !== -1 && executableNode.resolveInput(slot)) return undefined;
-                return file.value || undefined;
-            };
+            const preview = this.addWidget("text", "__yx_saved_preview", "", () => {}, {
+                serialize: false,
+            });
+            preview.hidden = true;
+            preview.serialize = true;
+            this.__yxSavedPreviewWidget = preview;
             const originalCallback = file.callback;
+            const node = this;
             file.callback = function () {
                 preview.value = "";
-                if (file.value) return originalCallback?.apply(this, arguments);
-                node.imgs = undefined;
-                node.images = undefined;
-                if (node.graph) {
-                    delete app.nodeOutputs[nodeOutputKey(node)];
-                    node.graph.setDirtyCanvas(true, true);
-                }
+                restoringPreviews.delete(node);
+                return originalCallback?.apply(this, arguments);
             };
+
             return result;
         };
 
@@ -74,22 +60,11 @@ app.registerExtension({
 
             this.__yxSavedPreviewWidget.value = JSON.stringify(saved);
             restoringPreviews.delete(this);
-
-            const selection = message.load_image?.[0];
-            if (selection) {
-                const file = getFileWidget(this);
-                addFileOption(file, selection);
-                file.value = selection;
-                this.graph?.setDirtyCanvas(true, true);
-            }
         };
 
         const originalConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const result = originalConfigure?.apply(this, arguments);
-            const file = getFileWidget(this);
-            if (file.value?.endsWith(outputSuffix)) addFileOption(file, file.value);
-
             const preview = this.__yxSavedPreviewWidget;
             if (!preview?.value || restoringPreviews.has(this)) return result;
             const serialized = preview.value;
@@ -102,7 +77,6 @@ app.registerExtension({
             }
             if (!saved?.filename) return result;
 
-            // The upload widget initializes its input preview on the same frame.
             const wasLoading = this.isLoading;
             this.isLoading = true;
             restoringPreviews.add(this);
