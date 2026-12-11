@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import tempfile
 import time
 from html.parser import HTMLParser
 from pathlib import Path
@@ -18,10 +19,13 @@ from server import PromptServer
 ARCHIVE = "https://civitaiarchive.com"
 DEFAULT_RPC = "http://127.0.0.1:17800/jsonrpc"
 MODEL_EXTENSIONS = {".safetensors", ".sft", ".pt", ".pth", ".bin", ".ckpt", ".gguf"}
+CONFIG_PATH = Path(__file__).resolve().with_name("config.json")
+DIRECTORY_KEY = "lora_download_directory"
 _LOOKUPS = {}
 _TASKS = {}
 _SEARCHES = {}
 _DOWNLOAD_LOCK = asyncio.Lock()
+_SETTINGS_LOCK = asyncio.Lock()
 
 
 class FluxRpcError(ValueError):
@@ -67,11 +71,48 @@ def local_file(reference):
     return None
 
 
-def download_target(reference):
-    roots = folder_paths.get_folder_paths("loras")
-    if not roots:
-        raise ValueError("ComfyUI 未配置 LoRA 目录")
-    root = Path(roots[0]).resolve()
+def registered_lora_directories():
+    return list(dict.fromkeys(str(Path(root).resolve()) for root in folder_paths.get_folder_paths("loras")))
+
+
+def read_config():
+    try:
+        with CONFIG_PATH.open(encoding="utf-8") as stream:
+            config = json.load(stream)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(config, dict):
+        raise ValueError("config.json 必须是 JSON 对象")
+    return config
+
+
+def save_directory(directory):
+    config = read_config()
+    config[DIRECTORY_KEY] = directory
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG_PATH.parent, delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            json.dump(config, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        temp.replace(CONFIG_PATH)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def selected_directory(roots):
+    saved = read_config().get(DIRECTORY_KEY)
+    return saved if saved in roots else next(iter(roots), None)
+
+
+def validate_directory(directory, roots):
+    if not isinstance(directory, str) or directory not in roots:
+        raise ValueError("请选择 ComfyUI 已注册的 LoRA 目录")
+    return directory
+
+
+def download_target(reference, root):
+    root = Path(root)
     target = root.joinpath(*reference.split("/"))
     if not target.resolve().is_relative_to(root):
         raise ValueError("LoRA 保存路径超出模型目录")
@@ -212,6 +253,32 @@ NETWORK_ERRORS = (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyErr
 routes = PromptServer.instance.routes
 
 
+@routes.get("/yxnode/loras/settings")
+async def get_lora_settings(request):
+    try:
+        roots = registered_lora_directories()
+        directory = await asyncio.to_thread(selected_directory, roots)
+        return web.json_response({"directories": roots, "directory": directory})
+    except (OSError, ValueError) as error:
+        return web.json_response({"error": f"无法读取 LoRA 下载设置：{error}"}, status=500)
+
+
+@routes.post("/yxnode/loras/settings")
+async def set_lora_settings(request):
+    body = await json_body(request)
+    async with _SETTINGS_LOCK:
+        try:
+            roots = registered_lora_directories()
+            directory = validate_directory(body.get("directory"), roots)
+        except ValueError as error:
+            return web.json_response({"error": str(error)}, status=400)
+        try:
+            await asyncio.to_thread(save_directory, directory)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"无法保存 LoRA 下载设置：{error}"}, status=500)
+    return web.json_response({"directories": roots, "directory": directory})
+
+
 @routes.post("/yxnode/loras/scan")
 async def scan_loras(request):
     body = await json_body(request)
@@ -251,6 +318,18 @@ async def download_loras(request):
         names = references(body)
     except ValueError as error:
         return web.json_response({"error": str(error)}, status=400)
+    try:
+        roots = registered_lora_directories()
+        if not roots:
+            raise ValueError("ComfyUI 未配置 LoRA 目录")
+        directory = validate_directory(body["directory"], roots) if "directory" in body else None
+    except ValueError as error:
+        return web.json_response({"error": str(error)}, status=400)
+    if directory is None:
+        try:
+            directory = await asyncio.to_thread(selected_directory, roots)
+        except (OSError, ValueError) as error:
+            return web.json_response({"error": f"无法读取 LoRA 下载设置：{error}"}, status=500)
     results = []
     async with _DOWNLOAD_LOCK:
         for reference in names:
@@ -268,7 +347,7 @@ async def download_loras(request):
                 match = await lookup_match(filename)
                 if match["state"] != "ready":
                     raise ValueError("没有完全匹配的 Hugging Face 下载链接")
-                target = download_target(reference)
+                target = download_target(reference, directory)
                 await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
                 options = {"dir": target.parent.as_posix(), "out": target.name,
                            "continue": "true", "allow-overwrite": "false", "auto-file-renaming": "false"}

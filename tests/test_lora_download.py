@@ -138,7 +138,7 @@ class LookupTests(unittest.TestCase):
         self.assertEqual(set(package.NODE_CLASS_MAPPINGS), {"UNetCheckpointMixedLoader", "LoadSaveImage", "CLIPTextEncodePositiveNegative"})
         self.assertEqual(package.WEB_DIRECTORY, "./web")
         self.assertEqual({r.path for r in server.PromptServer.instance.routes},
-                         {f"/yxnode/loras/{action}" for action in ["scan", "lookup", "download", "status"]})
+                         {f"/yxnode/loras/{action}" for action in ["scan", "lookup", "download", "status", "settings"]})
 
 
 class EndpointTests(unittest.IsolatedAsyncioTestCase):
@@ -147,10 +147,21 @@ class EndpointTests(unittest.IsolatedAsyncioTestCase):
         LORA._SEARCHES.clear()
         LORA._TASKS.clear()
         LORA._DOWNLOAD_LOCK = asyncio.Lock()
+        LORA._SETTINGS_LOCK = asyncio.Lock()
         self.temp = tempfile.TemporaryDirectory()
-        self.root = Path(self.temp.name)
-        FOLDERS.get_folder_paths.return_value = [str(self.root)]
-        FOLDERS.get_full_path.side_effect = lambda kind, name: str(self.root / name) if (self.root / name).is_file() else None
+        base = Path(self.temp.name).resolve()
+        self.root = base / "primary"
+        self.extra = base / "共享 LoRA"
+        for directory in (self.root, self.extra):
+            directory.mkdir()
+        self.config = base / "config.json"
+        config_patch = patch.object(LORA, "CONFIG_PATH", self.config)
+        config_patch.start()
+        self.addCleanup(config_patch.stop)
+        FOLDERS.get_folder_paths.return_value = [str(self.root), str(self.extra)]
+        FOLDERS.get_full_path.side_effect = lambda kind, name: next(
+            (str(path) for directory in FOLDERS.get_folder_paths.return_value
+             if (path := Path(directory) / name).is_file()), None)
         app = web.Application()
         app.add_routes(SERVER.PromptServer.instance.routes)
         self.client = TestClient(TestServer(app))
@@ -164,6 +175,59 @@ class EndpointTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post(f"/yxnode/loras/{action}", json=payload)
         self.assertEqual(response.status, status)
         return await response.json()
+
+    async def settings(self, status=200):
+        response = await self.client.get("/yxnode/loras/settings")
+        self.assertEqual(response.status, status)
+        return await response.json()
+
+    async def test_directory_settings_persist_and_preserve_other_keys(self):
+        default = await self.settings()
+        self.assertEqual(default, {"directories": [str(self.root), str(self.extra)], "directory": str(self.root)})
+        self.assertFalse(self.config.exists())
+        self.config.write_text('{"other": true}', encoding="utf-8")
+        selected = await self.post("settings", {"directory": str(self.extra)})
+        self.assertEqual(selected["directory"], str(self.extra))
+        self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")), {
+            "lora_download_directory": str(self.extra), "other": True,
+        })
+        self.assertEqual(await self.settings(), selected)
+
+    async def test_unregistered_and_missing_directories(self):
+        await self.post("settings", {"directory": str(self.extra)})
+        with patch.object(LORA, "flux_rpc") as rpc:
+            for invalid in (str(self.config.parent), None):
+                self.assertIn("error", await self.post("settings", {"directory": invalid}, 400))
+                self.assertIn("error", await self.post("download", {"names": [FILENAME], "directory": invalid}, 400))
+            rpc.assert_not_called()
+        self.assertEqual((await self.settings())["directory"], str(self.extra))
+        FOLDERS.get_folder_paths.return_value = [str(self.root)]
+        self.assertEqual(await self.settings(), {"directories": [str(self.root)], "directory": str(self.root)})
+        FOLDERS.get_folder_paths.return_value = []
+        self.assertEqual(await self.settings(), {"directories": [], "directory": None})
+        self.assertIn("error", await self.post("download", {"names": [FILENAME]}, 400))
+
+    async def test_invalid_config_surfaces_error_without_overwriting(self):
+        self.config.write_text("[]", encoding="utf-8")
+        self.assertIn("error", await self.settings(500))
+        self.assertIn("error", await self.post("settings", {"directory": str(self.extra)}, 500))
+        self.assertEqual(self.config.read_text(encoding="utf-8"), "[]")
+
+    async def test_directory_applies_only_to_new_downloads(self):
+        await self.post("settings", {"directory": str(self.extra)})
+        with patch.object(LORA, "lookup_file", return_value=MATCH), patch.object(LORA, "flux_rpc", side_effect=["gid-1", {"status": "active"}, "gid-2"]) as rpc:
+            first = await self.post("download", {"names": [REFERENCE]})
+            await self.post("settings", {"directory": str(self.root)})
+            second = await self.post("download", {"names": [REFERENCE, FILENAME], "directory": str(self.root)})
+        first_task, second_task = second["items"]
+        self.assertEqual(first_task["gid"], first["items"][0]["gid"])
+        self.assertEqual(second_task["gid"], "gid-2")
+        targets = [params[1]["dir"] for method, params in (call.args for call in rpc.call_args_list) if method == "aria2.addUri"]
+        self.assertEqual(targets, [(self.extra / "MOSS" / "画风").as_posix(), self.root.as_posix()])
+
+    async def test_scan_still_searches_all_registered_directories(self):
+        (self.extra / FILENAME).write_bytes(b"local")
+        self.assertEqual((await self.post("scan", {"names": [FILENAME]}))["items"], [])
 
     async def test_scan_prefix_local_presence_and_deduplication(self):
         (self.root / "local.pt").write_bytes(b"local")

@@ -91,6 +91,28 @@
     padding: 0 12px 12px;
 }
 
+.yxnode-lora-directory {
+    display: grid;
+    gap: 6px;
+    margin: 12px 12px 0;
+    min-width: 0;
+}
+
+.yxnode-lora-directory select {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 10px;
+    border: 1px solid var(--border-color, GrayText);
+    border-radius: 5px;
+    background: var(--comfy-input-bg, Canvas);
+    color: inherit;
+    font: inherit;
+}
+
+.yxnode-lora-settings > button {
+    margin-inline: 12px;
+}
+
 .yxnode-lora-row {
     display: flex;
     align-items: center;

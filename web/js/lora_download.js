@@ -11,6 +11,8 @@ const LABELS = {
 };
 
 let panel;
+let directoryView;
+let pendingDirectorySave;
 let items = [];
 let scanning = false;
 let message = "扫描当前工作流中的缺失 LoRA";
@@ -43,13 +45,17 @@ function workflowLoras(root) {
     return [...names];
 }
 
-async function post(action, body, signal) {
-    const response = await api.fetchApi(`/yxnode/loras/${action}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
-    });
+async function request(action, options) {
+    const response = await api.fetchApi(`/yxnode/loras/${action}`, options);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? `请求失败 (${response.status})`);
     return data;
+}
+
+function post(action, body, signal) {
+    return request(action, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+    });
 }
 
 function element(tag, text, className) {
@@ -66,6 +72,54 @@ function button(text, action) {
     return node;
 }
 
+function renderDirectory(view) {
+    const label = element("label", "下载目录", "yxnode-lora-directory");
+    const select = element("select");
+    for (const directory of view.settings?.directories ?? []) {
+        const option = element("option", directory);
+        option.value = directory;
+        select.append(option);
+    }
+    select.value = view.settings?.directory ?? "";
+    select.disabled = view.busy || !view.settings?.directory;
+    select.addEventListener("change", () => updateDirectory(view, select.value));
+    label.append(select);
+    const status = element("p", view.error || (view.busy ? "正在读取或保存下载目录…"
+        : !view.settings?.directory ? "ComfyUI 尚未注册 LoRA 目录。" : ""), "yxnode-sidebar-status");
+    status.setAttribute("role", "status");
+    status.hidden = !status.textContent;
+    view.container.replaceChildren(label, status);
+    if (view.error && !view.settings) {
+        view.container.append(button("重新读取下载目录", () => updateDirectory(view)));
+    }
+}
+
+async function updateDirectory(view, directory) {
+    view.busy = true;
+    view.error = "";
+    renderDirectory(view);
+    render();
+    let save;
+    try {
+        if (directory === undefined) {
+            await pendingDirectorySave?.catch(() => {});
+            view.settings = await request("settings");
+        } else {
+            save = pendingDirectorySave = post("settings", { directory });
+            view.settings = await save;
+        }
+    } catch (error) {
+        view.error = error.message;
+    } finally {
+        if (save === pendingDirectorySave) pendingDirectorySave = undefined;
+        view.busy = false;
+        if (view === directoryView) {
+            renderDirectory(view);
+            render();
+        }
+    }
+}
+
 function downloadable(item) {
     return Boolean(item.url) && !ACTIVE.has(item.state) && item.state !== "complete";
 }
@@ -80,11 +134,12 @@ function taskLabel(item) {
 
 function render() {
     if (!panel) return;
+    const canDownload = !directoryView.busy && Boolean(directoryView.settings?.directory);
     const toolbar = element("div", "", "yxnode-sidebar-toolbar");
     const scan = button(scanning ? "正在扫描…" : "扫描当前工作流", scanWorkflow);
     scan.disabled = scanning || items.some((item) => item.state === "submitting");
     const all = button("全部下载", () => download(items.filter(downloadable)));
-    all.disabled = !items.some(downloadable) || items.some((item) => item.state === "submitting");
+    all.disabled = !canDownload || !items.some(downloadable) || items.some((item) => item.state === "submitting");
     toolbar.append(scan, all);
     const status = element("p", message, "yxnode-sidebar-status");
     status.setAttribute("role", "status");
@@ -110,7 +165,7 @@ function render() {
         row.append(info);
         if (item.url) {
             const start = button(["error", "removed"].includes(item.state) ? "重试" : "下载", () => download([item]));
-            start.disabled = !downloadable(item);
+            start.disabled = !canDownload || !downloadable(item);
             start.setAttribute("aria-label", `下载 ${item.name}`);
             row.append(start);
         }
@@ -182,6 +237,8 @@ async function scanWorkflow() {
 }
 
 async function download(selected) {
+    const directory = directoryView.settings?.directory;
+    if (!directory || directoryView.busy) return;
     selected = selected.filter(downloadable);
     if (!selected.length) return;
     const current = generation;
@@ -191,7 +248,7 @@ async function download(selected) {
     }
     render();
     try {
-        const data = await post("download", { names: selected.map((item) => item.path) });
+        const data = await post("download", { names: selected.map((item) => item.path), directory });
         if (current !== generation) return;
         const byPath = new Map(selected.map((item) => [item.path, item]));
         for (const result of data.items) Object.assign(byPath.get(result.path), result);
@@ -251,14 +308,18 @@ async function poll() {
 }
 
 export function mountLora(container) {
-    panel = container;
-    render();
+    const settingsContainer = element("div", "", "yxnode-lora-settings");
+    panel = element("div", "", "yxnode-sidebar-page");
+    container.replaceChildren(settingsContainer, panel);
+    directoryView = { container: settingsContainer };
+    void updateDirectory(directoryView);
     schedulePoll();
 }
 
 export function unmountLora() {
     cancelLookup();
     panel = undefined;
+    directoryView = undefined;
 }
 
 export function resetLora() {

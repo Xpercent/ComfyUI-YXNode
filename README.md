@@ -39,7 +39,7 @@ ComfyUI 自定义节点包，提供模型加载、图像加载/保存、正负�
 - 查询时去掉目录前缀，在 `civitaiarchive.com` 按完整文件名精确匹配。
 - 只有同名 Hugging Face 文件提供下载链接，链接自动转换为 `https://hf-mirror.net/.../resolve/...?download=true`。
 - 每项右侧可单独下载，顶部 **全部下载** 提交所有可下载项。没有 Hugging Face 镜像、未找到和查询失败的项目显示在底部。
-- 通过 FluxDown 的 aria2 JSON-RPC 下载，显示排队、进度和失败原因。文件保存到 ComfyUI 配置的第一个 LoRA 目录，并保留工作流中的相对子目录。
+- 通过 FluxDown 的 aria2 JSON-RPC 下载，显示排队、进度和失败原因。**下载目录**仅列出 ComfyUI 已注册的 LoRA 目录，默认使用第一个；文件保留工作流中的相对子目录。所选目录保存在节点根目录的 `config.json`，不写入工作流或 ComfyUI 全局配置。
 
 使用前启动 FluxDown，在 **设置 → API 服务** 开启 **aria2 RPC 兼容**。默认 RPC 地址为 `http://127.0.0.1:17800/jsonrpc`，可在启动 ComfyUI 前用环境变量 `FLUXDOWN_RPC` 覆盖。下载完成后面板会刷新节点模型列表。
 
