@@ -43,6 +43,12 @@ ComfyUI 自定义节点包，提供模型加载、图像加载/保存、正负�
 
 使用前启动 FluxDown，在 **设置 → API 服务** 开启 **aria2 RPC 兼容**。默认 RPC 地址为 `http://127.0.0.1:17800/jsonrpc`，可在启动 ComfyUI 前用环境变量 `FLUXDOWN_RPC` 覆盖。下载完成后面板会刷新节点模型列表。
 
+### LoRA 提取
+
+从左侧菜单打开 **YXNode → LoRA 提取**，点击 **提取并添加 LoRA 加载器**。从当前画布（含启用的子图）读取 LoRA Manager、rgthree Power LoRA Loader 和官方 LoRA 加载器的配置，包括尚未保存的修改。禁用和旁路节点、未启用的条目，以及由连线提供的动态 LoRA 参数不会提取。
+
+同名 LoRA 只写入一次；权重不同则保留首次遇到的配置并提示。需要安装 LoRA Manager。新加载器添加到主画布，不自动连线，也不删除或修改原有的节点和连线。
+
 ## 安装
 
 将仓库目录放入 ComfyUI 的 `custom_nodes` 目录，例如：
