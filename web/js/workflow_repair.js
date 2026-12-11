@@ -1,9 +1,8 @@
 import { app } from "../../../scripts/app.js";
 
-const TITLE = "YXNode 工作流修复";
+const TITLE = "缺失节点替换";
 const RESOURCE_ID = /^(?:[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$|(?:resource|asset|file|media):)/i;
 
-let card;
 let notice;
 let candidateMode = "name";
 
@@ -328,9 +327,10 @@ function replacement(previous, type, links, candidate) {
 }
 
 
-function element(tag, text) {
+function element(tag, text, className) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
+    if (className) el.className = className;
     return el;
 }
 
@@ -339,77 +339,6 @@ function button(text, action) {
     el.type = "button";
     el.addEventListener("click", action);
     return el;
-}
-
-function hideCard() {
-    if (card) card.panel.style.display = "none";
-}
-
-function placeCard(panel, x, y) {
-    const { width, height } = panel.getBoundingClientRect();
-    const clamp = (position, available) => Math.max(0, Math.min(position, available));
-    Object.assign(panel.style, {
-        left: `${clamp(x, window.innerWidth - width)}px`,
-        top: `${clamp(y, window.innerHeight - height)}px`,
-        right: "auto",
-        bottom: "auto",
-    });
-}
-
-function keepCardOnScreen(panel) {
-    if (panel.style.display === "none" || !panel.style.left) return;
-    const { left, top } = panel.getBoundingClientRect();
-    placeCard(panel, left, top);
-}
-
-function createCard() {
-    const panel = element("section");
-    panel.setAttribute("aria-label", TITLE);
-    Object.assign(panel.style, {
-        position: "fixed", right: "12px", bottom: "12px", zIndex: "1000",
-        display: "none", flexDirection: "column", boxSizing: "border-box",
-        width: "min(380px, calc(100vw - 24px))", maxHeight: "min(720px, 96dvh, calc(100dvh - 24px))",
-        background: "var(--comfy-menu-bg, Canvas)", color: "var(--input-text, CanvasText)",
-        border: "1px solid var(--border-color, GrayText)", borderRadius: "8px", overflow: "hidden",
-        fontSize: "13px",
-    });
-    panel.addEventListener("pointerdown", (event) => event.stopPropagation());
-    panel.addEventListener("wheel", (event) => event.stopPropagation());
-
-    const header = element("header");
-    Object.assign(header.style, {
-        display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px",
-        borderBottom: "1px solid var(--border-color, GrayText)",
-    });
-    const handle = element("h2", TITLE);
-    Object.assign(handle.style, { flex: "1", fontWeight: "bold", cursor: "grab", userSelect: "none", touchAction: "none" });
-    handle.title = "拖动以移动修复卡片";
-    let offsetX, offsetY;
-    handle.addEventListener("pointerdown", (event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        const { left, top } = panel.getBoundingClientRect();
-        offsetX = event.clientX - left;
-        offsetY = event.clientY - top;
-        handle.setPointerCapture(event.pointerId);
-        handle.style.cursor = "grabbing";
-    });
-    handle.addEventListener("pointermove", (event) => {
-        if (!handle.hasPointerCapture(event.pointerId)) return;
-        placeCard(panel, event.clientX - offsetX, event.clientY - offsetY);
-    });
-    handle.addEventListener("lostpointercapture", () => { handle.style.cursor = "grab"; });
-    const close = button("×", hideCard);
-    close.setAttribute("aria-label", "关闭修复卡片");
-    header.append(handle, button("复查", () => render()), close);
-
-    const body = element("div");
-    Object.assign(body.style, { overflowY: "auto", minHeight: "0", overscrollBehavior: "contain", padding: "6px 10px" });
-    const footer = element("footer");
-    Object.assign(footer.style, { flexShrink: "0", padding: "6px 10px", borderTop: "1px solid var(--border-color, GrayText)" });
-    panel.append(header, body, footer);
-    document.body.append(panel);
-    window.addEventListener("resize", () => keepCardOnScreen(panel));
-    return { panel, body, footer };
 }
 
 function updateLinks(scope, { kept, dropped }) {
@@ -487,7 +416,7 @@ function clearOrphans(scopes) {
 }
 
 async function openCopy(root, repair) {
-    if (root !== app.rootGraph) return render();
+    if (root !== app.rootGraph) return;
     const toast = app.extensionManager.toast;
     try {
         const workflow = root.serialize();
@@ -501,7 +430,6 @@ async function openCopy(root, repair) {
         }
         workflow.id = LiteGraph.uuidv4();
         const name = app.extensionManager.workflow.activeWorkflow?.filename ?? "工作流";
-        hideCard();
         const result = await app.loadGraphData(workflow, true, true, `${name} - YXNode 修复`);
         if (result) toast.success(`已在修复副本中处理 ${count} 项`);
         else toast.warning("未能确认修复副本已打开。");
@@ -511,57 +439,52 @@ async function openCopy(root, repair) {
 }
 
 function candidateList(root, issue, choices) {
-    const list = element("ol");
-    Object.assign(list.style, { display: "grid", gap: "6px", listStyle: "none", margin: "6px 0 0", padding: "0" });
+    const list = element("ol", "", "yxnode-repair-candidates");
     for (const [index, choice] of choices.entries()) {
-        const row = element("li");
-        Object.assign(row.style, { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px" });
+        const row = element("li", "", "yxnode-repair-candidate");
         const info = element("div");
-        info.style.minWidth = "0";
         const similarity = `名称相似度 ${Math.round(Math.min(1, choice.score) * 100)}%`;
         info.append(element("div", `${index + 1}. ${choice.label}`),
             element("small", choice.details ? `${similarity} · ${choice.details}` : similarity));
         const replace = button("替换", () => openCopy(root, (scopes) => applyChoice(root, scopes, issue, choice)));
         replace.setAttribute("aria-label", `替换为 ${choice.label}`);
-        replace.style.flexShrink = "0";
         row.append(info, replace);
         list.append(row);
     }
     return list;
 }
-function candidateModeNav(root) {
-    const nav = element("nav");
+function candidateModeNav(panel) {
+    const nav = element("nav", "", "yxnode-repair-modes");
     nav.setAttribute("aria-label", "候选节点初筛方式");
-    Object.assign(nav.style, { display: "flex", gap: "4px", padding: "4px", marginBottom: "8px",
-        borderBottom: "1px solid var(--border-color, GrayText)" });
     for (const [mode, label] of [["name", "按名称初筛"], ["interface", "按接口初筛"]]) {
         const tab = button(label, () => {
             if (candidateMode === mode) return;
             candidateMode = mode;
-            render(root);
+            renderRepair(panel);
         });
         tab.setAttribute("aria-pressed", String(candidateMode === mode));
-        Object.assign(tab.style, {
-            padding: "5px 10px", border: "0",
-            borderBottom: candidateMode === mode ? "2px solid var(--primary-color, #4da3ff)" : "2px solid transparent",
-            background: "transparent", color: "inherit", opacity: candidateMode === mode ? "1" : "0.72",
-        });
         nav.append(tab);
     }
     return nav;
 }
-function render(root = app.rootGraph) {
-    const { panel, body, footer } = (card ??= createCard());
-    const { issues, orphans } = scan(root);
+export function renderRepair(panel, findings) {
+    const root = app.rootGraph;
+    const { issues, orphans } = findings ?? scan(root);
+    const toolbar = element("div", "", "yxnode-sidebar-toolbar");
+    toolbar.append(button("复查", () => renderRepair(panel)));
+    if (orphans) {
+        toolbar.append(button(`清理 ${orphans} 个悬空引用并打开副本`, () => openCopy(root, clearOrphans)));
+    }
     const candidates = new Map();
     const status = element("p", issues.length || orphans
         ? `缺失节点 ${issues.length} 项；悬空端口引用 ${orphans} 个。`
-        : "未发现缺失节点或悬空端口引用。");
-    body.replaceChildren(...(issues.length ? [candidateModeNav(root)] : []), status);
+        : "未发现缺失节点或悬空端口引用。", "yxnode-sidebar-status");
+    status.setAttribute("role", "status");
+    const list = element("div", "", "yxnode-sidebar-list");
+    if (issues.length) list.append(candidateModeNav(panel));
     for (const issue of issues) {
         const { graph, node, type } = issue;
-        const row = element("article");
-        Object.assign(row.style, { borderTop: "1px solid var(--border-color, GrayText)", padding: "0.65rem 0", overflowWrap: "anywhere" });
+        const row = element("article", "", "yxnode-repair-issue");
         const location = graph === root ? `#${node.id}` : `${graph.name} / #${node.id}`;
         row.append(element("p", `${location} ${node.title || node.type} · 缺失节点：${type}`));
         const choices = nodeChoices(node, type, graph, candidates, candidateMode);
@@ -573,33 +496,22 @@ function render(root = app.rootGraph) {
         } else {
             row.append(candidateList(root, issue, choices));
         }
-        body.append(row);
+        list.append(row);
     }
-    footer.hidden = !orphans;
-    footer.replaceChildren(...(orphans
-        ? [button(`清理 ${orphans} 个悬空引用并打开副本`, () => openCopy(root, clearOrphans))] : []));
-    panel.style.display = "flex";
-    keepCardOnScreen(panel);
+    panel.replaceChildren(toolbar, status, list);
 }
 
-
-app.registerExtension({
-    name: "YXNode.WorkflowRepair",
-    getCanvasMenuItems() {
-        return [{ content: TITLE, callback: () => render() }];
-    },
-    beforeLoadGraph: hideCard,
-    afterLoadGraph() {
-        hideCard();
-        const toast = app.extensionManager.toast;
-        if (notice != null) toast.dismiss(notice);
-        notice = undefined;
-        const { issues, orphans } = scan(app.rootGraph);
-        if (issues.length || orphans) {
-            notice = toast.warning(TITLE, {
-                description: `发现 ${issues.length} 项缺失和 ${orphans} 个悬空端口引用。`,
-                action: { label: "查看修复建议", onClick: () => render() },
-            });
-        }
-    },
-});
+export function refreshRepair(openRepair, panel) {
+    const toast = app.extensionManager.toast;
+    if (notice != null) toast.dismiss(notice);
+    notice = undefined;
+    const findings = scan(app.rootGraph);
+    if (panel) renderRepair(panel, findings);
+    const { issues, orphans } = findings;
+    if (issues.length || orphans) {
+        notice = toast.warning(TITLE, {
+            description: `发现 ${issues.length} 项缺失和 ${orphans} 个悬空端口引用。`,
+            action: { label: "查看修复建议", onClick: openRepair },
+        });
+    }
+}

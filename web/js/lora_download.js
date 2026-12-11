@@ -80,24 +80,15 @@ function taskLabel(item) {
 
 function render() {
     if (!panel) return;
-    const header = element("header", "", "yxnode-lora-header");
-    const close = button("×", () => app.extensionManager.sidebarTab.toggleSidebarTab("yxnode"));
-    close.setAttribute("aria-label", "关闭 YXNode 栏目");
-    header.append(element("h2", "YXNode"), close);
-    const nav = element("nav", "", "yxnode-lora-nav");
-    nav.setAttribute("aria-label", "YXNode 栏目导航");
-    const tab = element("span", "LoRA 下载");
-    tab.setAttribute("aria-current", "page");
-    nav.append(tab);
-    const toolbar = element("div", "", "yxnode-lora-toolbar");
+    const toolbar = element("div", "", "yxnode-sidebar-toolbar");
     const scan = button(scanning ? "正在扫描…" : "扫描当前工作流", scanWorkflow);
     scan.disabled = scanning || items.some((item) => item.state === "submitting");
     const all = button("全部下载", () => download(items.filter(downloadable)));
     all.disabled = !items.some(downloadable) || items.some((item) => item.state === "submitting");
     toolbar.append(scan, all);
-    const status = element("p", message, "yxnode-lora-status");
+    const status = element("p", message, "yxnode-sidebar-status");
     status.setAttribute("role", "status");
-    const list = element("div", "", "yxnode-lora-list");
+    const list = element("div", "", "yxnode-sidebar-list");
     // Keep actionable results above unmatched and failed lookups, without changing scan order.
     const sorted = [...items].sort((a, b) => Number(Boolean(b.url)) - Number(Boolean(a.url)));
     for (const item of sorted) {
@@ -125,7 +116,7 @@ function render() {
         }
         list.append(row);
     }
-    panel.replaceChildren(header, nav, toolbar, status, list);
+    panel.replaceChildren(toolbar, status, list);
 }
 
 function cancelLookup() {
@@ -259,31 +250,20 @@ async function poll() {
     }
 }
 
-app.registerExtension({
-    name: "YXNode.LoraDownload",
-    setup() {
-        const style = document.createElement("link");
-        style.rel = "stylesheet";
-        style.href = new URL("../css/lora_download.css", import.meta.url).href;
-        document.head.append(style);
-        app.extensionManager.sidebarTab.registerSidebarTab({
-            id: "yxnode", type: "custom", title: "YXNode", tooltip: "YXNode", icon: "pi pi-download",
-            render(container) {
-                panel = container;
-                panel.classList.add("yxnode-lora-panel");
-                render();
-                schedulePoll();
-            },
-            destroy() {
-                cancelLookup();
-                panel = undefined;
-            },
-        });
-    },
-    beforeLoadGraph() {
-        cancelLookup();
-        items = [];
-        message = "扫描当前工作流中的缺失 LoRA";
-        render();
-    },
-});
+export function mountLora(container) {
+    panel = container;
+    render();
+    schedulePoll();
+}
+
+export function unmountLora() {
+    cancelLookup();
+    panel = undefined;
+}
+
+export function resetLora() {
+    cancelLookup();
+    items = [];
+    message = "扫描当前工作流中的缺失 LoRA";
+    render();
+}
