@@ -1,0 +1,113 @@
+.yxnode-lora-panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    color: var(--fg-color, inherit);
+    background: var(--comfy-menu-bg, inherit);
+    font-family: inherit;
+}
+
+.yxnode-lora-panel button {
+    padding: 7px 10px;
+    border: 1px solid var(--border-color, GrayText);
+    border-radius: 5px;
+    background: var(--comfy-input-bg, transparent);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.yxnode-lora-panel button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.yxnode-lora-panel button:focus-visible,
+.yxnode-lora-panel a:focus-visible {
+    outline: 2px solid var(--p-primary-color, Highlight);
+    outline-offset: 2px;
+}
+.yxnode-lora-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    border-bottom: 1px solid var(--border-color, GrayText);
+}
+
+.yxnode-lora-header h2 {
+    margin: 0;
+    font-size: 16px;
+}
+
+
+.yxnode-lora-nav {
+    display: flex;
+    gap: 6px;
+    padding: 10px 12px 0;
+    border-bottom: 1px solid var(--border-color, GrayText);
+}
+
+.yxnode-lora-nav [aria-current="page"] {
+    padding: 7px 10px;
+    border: 0;
+    border-bottom: 2px solid var(--p-primary-color, Highlight);
+    border-radius: 0;
+    background: transparent;
+}
+
+.yxnode-lora-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 12px 0;
+}
+
+.yxnode-lora-status {
+    margin: 12px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.yxnode-lora-list {
+    overflow-y: auto;
+    min-height: 0;
+    padding: 0 12px 12px;
+}
+
+.yxnode-lora-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 0;
+    border-top: 1px solid var(--border-color, GrayText);
+}
+
+.yxnode-lora-info {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.yxnode-lora-info strong {
+    font-size: 13px;
+}
+
+.yxnode-lora-info small,
+.yxnode-lora-info a {
+    font-size: 12px;
+}
+
+.yxnode-lora-info a {
+    color: var(--p-primary-color, LinkText);
+    text-decoration: underline;
+}
+
+.yxnode-lora-error {
+    color: var(--error-text, var(--p-red-400, inherit));
+}
