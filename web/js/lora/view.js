@@ -53,11 +53,20 @@ function render({ directory, canDownload, scanning, items, message }, directoryC
         info.append(element("strong", item.name));
         if (item.path !== item.name) info.append(element("small", item.path));
         if (item.url) {
+            const links = element("div", "", "yxnode-lora-links");
+            if (item.source) {
+                const archive = element("a", "CivArchive");
+                archive.href = item.source;
+                archive.target = "_blank";
+                archive.rel = "noopener noreferrer";
+                links.append(archive);
+            }
             const link = element("a", "HF 镜像下载链接");
             link.href = item.url;
             link.target = "_blank";
             link.rel = "noopener noreferrer";
-            info.append(link);
+            links.append(link);
+            info.append(links);
         }
         const state = element("small", taskLabel(item));
         if (item.error) state.append(document.createTextNode(` · ${item.error}`));

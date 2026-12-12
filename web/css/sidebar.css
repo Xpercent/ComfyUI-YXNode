@@ -208,6 +208,11 @@
     text-decoration: underline;
 }
 
+.yxnode-lora-links {
+    display: flex;
+    gap: 10px;
+}
+
 .yxnode-sidebar .yxnode-lora-error {
     color: var(--error-text, var(--p-red-400, inherit));
 }

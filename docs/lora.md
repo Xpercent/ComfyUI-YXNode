@@ -3,7 +3,7 @@
 ## 工作流与页面
 
 - [扫描](../web/js/lora/scan.js)：下载需要缺失文件的相对路径（含后缀），覆盖子图和堆栈，反斜杠统一为 /。本地检查按路径，归档查询只按文件名。不要用提取结果替代下载扫描。
-- [下载页](../web/js/lora/view.js) → [下载控制](../web/js/lora/download.js)：扫描后并发查找，任务按 path 合并。失效的请求不得覆盖新图；卸载停止轮询，切换工作流清空旧结果。完成后刷新模型列表。
+- [下载页](../web/js/lora/view.js) → [下载控制](../web/js/lora/download.js)：扫描后并发查找，任务按 path 合并。查到后每行显示归档页链接（取 source）和 HF 镜像链接。失效的请求不得覆盖新图；卸载停止轮询，切换工作流清空旧结果。完成后刷新模型列表。
 - [提取页](../web/js/lora/extract.js) → [collectLoras 和 addLoader](../web/js/lora/loaders.js)：官方、rgthree Power、LoRA Manager → Manager 行数据。优先当前控件；忽略禁用、旁路、动态连线、关闭条目和全零权重。同名保留首项并报告权重冲突。只新增主图节点，不自动连线或移除原节点。
 
 ## API
