@@ -1,6 +1,6 @@
 # YXNode 开发入口
 
-ComfyUI 自定义节点包：三个 Python 节点 + 图片预览 + 侧边栏（LoRA 下载、提取、缺失节点替换）。
+ComfyUI 自定义节点包：三个 Python 节点 + 图片预览 + 侧边栏（模型下载、LoRA 提取、缺失节点替换）。
 
 ## 开始任务
 
@@ -20,7 +20,7 @@ ComfyUI 自定义节点包：三个 Python 节点 + 图片预览 + 侧边栏（L
 
 ## 验证
 
-- 在仓库根目录运行 `python scripts/check.py <目标>`：nodes / lora / repair / python / js / docs。
+- 在仓库根目录运行 `python scripts/check.py <目标>`：nodes / model / lora / repair / python / js / docs。
 - 跨模块或提交前运行 `python scripts/check.py`；失败先定位具体用例，不能以跳过代替通过。
 - 环境安装、单测定位和可选实机检查见 [testing](docs/testing.md)。不要把模拟通过说成实机或视觉验证。
 
@@ -36,7 +36,7 @@ ComfyUI 自定义节点包：三个 Python 节点 + 图片预览 + 侧边栏（L
 |---|---|
 | 移动、新增、删除入口或测试 | [任务索引](docs/INDEX.md)，依赖方向改变再改 [架构](docs/architecture.md) |
 | 节点、预览行为 | [节点](docs/nodes.md) |
-| 下载、提取、HTTP 字段 | [LoRA](docs/lora.md) |
+|下载、提取、HTTP 字段|[模型下载与 LoRA 提取](docs/lora.md)|
 | 匹配、替换、连线 | [工作流](docs/repair.md) |
 | 验证过的宿主陷阱、测试命令 | [ComfyUI](docs/comfyui.md)、[测试](docs/testing.md) |
 | 使用方法、安装方式 | [README](README.md) |

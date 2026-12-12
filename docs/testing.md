@@ -15,7 +15,7 @@ POSIX 用 `.venv/bin/python`。未激活虚拟环境时检查脚本优先使用�
 | 无 / all | docs + python + js，离线，不启动宿主、浏览器或 GPU |
 | nodes | 宿主替身下导入包、模型与图像分支、预览生命周期、扩展加载 |
 | model | 官方缺失结果、模型目录和来源、下载状态、切换工作流 |
-| lora | 保留的 LoRA 下载实现和提取 |
+| lora | LoRA 提取、权重合并和新增加载器（仅 JavaScript） |
 | repair | 缺失识别、候选、连线、修复副本 |
 | python / js | 分语言运行 unittest / node:test |
 | docs | AGENTS 行数、仓库内 Markdown 文件链接、INDEX 反引号路径；不验证段落锚点或业务语义 |

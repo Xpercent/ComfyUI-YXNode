@@ -4,10 +4,11 @@ import asyncio
 import json
 import re
 import time
-from urllib.parse import quote, unquote, urlsplit
-from urllib.request import urlopen
+from html.parser import HTMLParser
+from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.request import Request, urlopen
 
-from .lora_search import ARCHIVE, archive_page
+ARCHIVE = "https://civitaiarchive.com"
 
 CATALOG = "https://raw.githubusercontent.com/Comfy-Org/ComfyUI-Manager/main/model-list.json"
 TYPES = {"checkpoint": "checkpoints", "diffusion_model": "diffusion_models", "clip": "text_encoders",
@@ -51,6 +52,38 @@ def load_catalog():
         if index.setdefault(key, url) != url:
             index[key] = None  # Conflicting repositories: do not choose by list order.
     return index
+
+
+class NextDataParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.inside = False
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and dict(attrs).get("id") == "__NEXT_DATA__":
+            self.inside = True
+
+    def handle_data(self, data):
+        if self.inside:
+            self.parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.inside = False
+
+
+def archive_page(path, params=None):
+    url = ARCHIVE + path
+    if params:
+        url += "?" + urlencode(params)
+    request = Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html"})
+    with urlopen(request, timeout=25) as response:
+        parser = NextDataParser()
+        parser.feed(response.read().decode("utf-8"))
+    if not parser.parts:
+        raise ValueError("归档站未返回模型数据，请稍后重试")
+    return json.loads("".join(parser.parts))["props"]["pageProps"]
 
 
 def archive_match(category, filename):

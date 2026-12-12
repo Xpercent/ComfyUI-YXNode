@@ -58,7 +58,7 @@ ComfyUI/custom_nodes/ComfyUI-YXNode
 
 重启 ComfyUI。
 
-Windows 下 `install.bat` 调用 Python 3.10+ 安装到 `D:\AI\ComfyUI\custom_nodes\ComfyUI-YXNode`。只复制运行文件并清理旧版前端入口，保留目标目录的 config.json，不覆盖 Git 仓库。其他路径可执行 `python scripts/install.py "路径/custom_nodes/ComfyUI-YXNode"`。不要同时安装两份插件。
+Windows 下 `install.bat` 调用 Python 3.10+ 安装到 `D:\AI\ComfyUI\custom_nodes\ComfyUI-YXNode`。只复制运行文件并清理旧版前端入口和旧 LoRA 下载模块，保留目标目录的 config.json，不覆盖 Git 仓库。其他路径可执行 `python scripts/install.py "路径/custom_nodes/ComfyUI-YXNode"`。不要同时安装两份插件。
 
 开发入口：[任务索引](docs/INDEX.md) · [无浏览器验证](docs/testing.md)。
 

@@ -70,8 +70,8 @@ def main():
         return
     if target in ("all", "docs"):
         check_docs(ROOT)
-    if target in ("all", "python", "nodes", "model", "lora"):
-        python_tests(target if target in ("nodes", "model", "lora") else "")
+    if target in ("all", "python", "nodes", "model"):
+        python_tests(target if target in ("nodes", "model") else "")
     if target not in ("docs", "python"):
         js_tests("" if target in ("all", "js") else target)
 

@@ -92,6 +92,16 @@ class Models(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([task["state"] for task in result["items"]], ["error"] * len(bad))
             submit.assert_not_called()
 
+    def test_encoded_filename(self):
+        encoded = "%E7%94%BB%E9%A3%8E.safetensors"
+        self.assertEqual(model_search.mirror(HF + encoded, "画风.safetensors"),
+                         f"https://hf-mirror.net/org/repo/resolve/main/{encoded}?download=true")
+
+    def test_archive_html_parser(self):
+        html = b'<script src="x"></script><script id="__NEXT_DATA__">{"props":{"pageProps":{"files":[]}}}</script>'
+        with patch.object(model_search, "urlopen", return_value=io.BytesIO(html)):
+            self.assertEqual(model_search.archive_page("/search"), {"files": []})
+
     async def test_workflow_then_category_specific_catalog_then_archive(self):
         data = {"models": [{"filename": NAME, "url": URL, "type": "clip", "save_path": "default"}]}
         path = "/sha256/" + "b" * 64

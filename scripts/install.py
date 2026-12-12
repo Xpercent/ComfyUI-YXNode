@@ -21,9 +21,13 @@ def install(dest: Path):
     for module in ("__init__", "routes", "search", "storage", "download"):
         (dest / "lora" / f"{module}.py").unlink(missing_ok=True)
 
+    for module in ("routes", "search", "storage", "tasks"):
+        (dest / "backend" / f"lora_{module}.py").unlink(missing_ok=True)
+
     # ComfyUI loads every deployed JS module, including obsolete extension entries.
     for path in ("js/lora_download.js", "js/lora_extract.js", "js/workflow_repair.js",
-                 "js/yxnode_sidebar.js", "css/yxnode_sidebar.css"):
+                 "js/yxnode_sidebar.js", "css/yxnode_sidebar.css",
+                 "js/lora/download.js", "js/lora/scan.js", "js/lora/view.js"):
         (dest / "web" / path).unlink(missing_ok=True)
 
 

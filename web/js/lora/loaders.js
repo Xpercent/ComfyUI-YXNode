@@ -1,4 +1,4 @@
-import { MODEL_FILE } from "./scan.js";
+const MODEL_FILE = /\.(?:safetensors|sft|pt|pth|bin|ckpt|gguf)$/i;
 
 const MANAGER = "Lora Loader (LoraManager)";
 const POWER = "Power Lora Loader (rgthree)";

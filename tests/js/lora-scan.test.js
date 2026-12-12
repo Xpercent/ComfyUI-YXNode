@@ -1,37 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { workflowLoras } from "../../web/js/lora/scan.js";
 import { addLoader, collectLoras } from "../../web/js/lora/loaders.js";
 
 const MANAGER = "Lora Loader (LoraManager)";
 const POWER = "Power Lora Loader (rgthree)";
-
-test("download scan keeps relative paths, finds nested stacks and uses live widgets instead of stale files", () => {
-    const root = {
-        nodes: [
-            { type: "CheckpointLoader", widgets: [
-                { name: "checkpoint", value: "wrong.ckpt" },
-                { name: "LoRA_stack", value: [["A\\ink.SAFETENSORS", 0.5], { other: ["x.pt", "note.txt"] }] },
-            ] },
-            { comfyClass: "LoConLoader", widgets: [{ name: "file", value: "B/ink.SAFETENSORS" }],
-                last_serialization: { widgets_values: ["old.pt"] } },
-            { type: "Missing", last_serialization: { type: POWER, widgets_values: [
-                { lora: "A/ink.SAFETENSORS" }, { on: false, lora: "disabled.sft" }, null,
-            ] } },
-            { type: "Other", widgets_values: ["wrong.pt"] },
-            { type: "LoraLoader", widgets_values: ["local.bin"] },
-        ],
-        subgraphs: new Map(),
-    };
-    const child = { nodes: [
-        { type: "LoraLoader", mode: 4, widgets_values_named: { lora_name: "unused.ckpt" } },
-        { type: "LoRA Stack", widgets_values: ["second.pth", "unknown.pt.bak", "quant.gguf"] },
-    ] };
-    root.subgraphs.set("unused", child);
-    assert.deepEqual(workflowLoras(root), [
-        "A/ink.SAFETENSORS", "x.pt", "B/ink.SAFETENSORS", "disabled.sft", "local.bin", "unused.ckpt", "second.pth", "quant.gguf",
-    ]);
-});
 
 test("live Manager, Power and official widgets take precedence; zero clip and independent Manager metadata survive", () => {
     const source = { name: "art\\ink", active: true, strength: "0.5", lbw: { blocks: [1] }, curve: [[0, 1]] };

@@ -46,8 +46,7 @@
 }
 
 .yxnode-sidebar small,
-.yxnode-sidebar-status,
-.yxnode-lora-directory {
+.yxnode-sidebar-status {
     color: var(--yx-muted);
     font-size: 12px;
 }
@@ -151,15 +150,7 @@
     scrollbar-width: thin;
 }
 
-.yxnode-lora-directory {
-    display: grid;
-    gap: 6px;
-    margin: 12px 12px 0;
-    min-width: 0;
-}
-
-.yxnode-model-info select,
-.yxnode-lora-directory select {
+.yxnode-model-info select {
     width: 100%;
     min-width: 0;
     padding: 6px 10px;
@@ -171,12 +162,7 @@
     font-size: 13px;
 }
 
-.yxnode-lora-settings > button {
-    margin: 10px 12px 0;
-}
-
 .yxnode-model-row,
-.yxnode-lora-row,
 .yxnode-repair-issue {
     border-top: 1px solid var(--yx-line);
     padding: 10px 0;
@@ -184,7 +170,6 @@
 }
 
 .yxnode-model-row,
-.yxnode-lora-row,
 .yxnode-repair-candidate {
     display: flex;
     align-items: center;
@@ -194,24 +179,18 @@
 
 .yxnode-model-info {
     flex: 1;
-}
-
-.yxnode-model-info,
-.yxnode-lora-info {
     display: flex;
     flex-direction: column;
     gap: 4px;
     min-width: 0;
 }
 
-.yxnode-lora-info strong,
 .yxnode-repair-issue p {
     margin: 0;
     font-weight: 600;
 }
 
-.yxnode-model-info a,
-.yxnode-lora-info a {
+.yxnode-model-info a {
     color: var(--yx-accent);
     font-size: 12px;
     text-decoration: underline;
@@ -222,14 +201,12 @@
     font-family: monospace;
 }
 
-.yxnode-model-links,
-.yxnode-lora-links {
+.yxnode-model-links {
     display: flex;
     gap: 10px;
 }
 
-.yxnode-sidebar .yxnode-model-error,
-.yxnode-sidebar .yxnode-lora-error {
+.yxnode-sidebar .yxnode-model-error {
     color: var(--error-text, var(--p-red-400, inherit));
 }
 
