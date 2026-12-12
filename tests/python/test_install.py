@@ -22,7 +22,9 @@ class InstallTests(unittest.TestCase):
             })
             for entry in ("web/js/sidebar.js", "web/js/repair/view.js", "web/js/lora/view.js",
                           "web/css/sidebar.css", "backend/lora_routes.py", "backend/download.py",
-                          "backend/lora_tasks.py", "yx_nodes/mixed_loader.py"):
+                          "backend/lora_tasks.py", "yx_nodes/mixed_loader.py", "web/js/models/view.js",
+                          "backend/model_routes.py", "web/js/models/download.js", "web/js/models/scan.js",
+                          "backend/model_search.py", "backend/model_storage.py", "backend/model_tasks.py"):
                 self.assertTrue((dest / entry).is_file(), entry)
 
     def test_upgrade_removes_old_package_files_but_keeps_unrelated_content(self):

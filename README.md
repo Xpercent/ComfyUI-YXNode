@@ -32,16 +32,15 @@ ComfyUI 自定义节点包，提供模型加载、图像加载/保存、正负�
 
 接口初筛根据节点注册信息的接口元数据构建候选；如果缺少接口信息或没有匹配候选，可切换到名称初筛。此功能只处理缺失节点和悬空端口引用，不扫描或修复缺失模型文件。
 
-### 缺失 LoRA 下载
+### 模型下载
 
-从左侧菜单打开 **YXNode → LoRA 下载**，点击 **扫描当前工作流**。扫描包含子图和 LoRA 堆栈控件，按工作流中的相对路径检查本地文件。
+打开 **YXNode → 模型下载 → 扫描当前工作流**。使用 ComfyUI「工作流总览 → 问题」的缺失模型检测，需当前前端提供 `app.refreshMissingModels()`。未被官方识别的自定义堆栈不在扫描范围内。
 
-- 查询时去掉目录前缀，在 `civitaiarchive.com` 按完整文件名精确匹配。
-- 只有同名 Hugging Face 文件提供下载链接，链接自动转换为 `https://hf-mirror.net/.../resolve/...?download=true`。
-- 每项右侧可单独下载，顶部 **全部下载** 提交所有可下载项。没有 Hugging Face 镜像、未找到和查询失败的项目显示在底部。
-- 通过 FluxDown 的 aria2 JSON-RPC 下载，显示排队、进度和失败原因。**下载目录**仅列出 ComfyUI 已注册的 LoRA 目录，默认使用第一个；文件保留工作流中的相对子目录。所选目录保存在节点根目录的 `config.json`，不写入工作流或 ComfyUI 全局配置。
+- 支持 diffusion_models、checkpoints、text_encoders、vae、loras、upscale_models、controlnet、clip_vision 等。未确定类型时先手选，插件再核对本地文件。不同类型的同名模型分开处理。
+- 优先用工作流的同名 Hugging Face 文件，再查 ComfyUI-Manager 模型清单；部分类型还会查 CivArchive。只有能匹配的文件提供 HF 镜像链接；没有链接的条目仍会列出。请核对来源，仅下载可信模型。
+- 可单独下载或点 **全部下载** 提交可下载项。只写入该类型已注册的目录，默认首项，有多个时可在对应行选择；保留工作流中的相对子目录。切换工作流不会取消已提交给下载器的任务。
 
-使用前启动 FluxDown，在 **设置 → API 服务** 开启 **aria2 RPC 兼容**。默认 RPC 地址为 `http://127.0.0.1:17800/jsonrpc`，可在启动 ComfyUI 前用环境变量 `FLUXDOWN_RPC` 覆盖。下载完成后面板会刷新节点模型列表。
+使用前启动 FluxDown，在 **设置 → API 服务** 开启 **aria2 RPC 兼容**。默认 RPC 地址为 `http://127.0.0.1:17800/jsonrpc`，可在启动 ComfyUI 前用环境变量 `FLUXDOWN_RPC` 覆盖。下载完成后面板会刷新节点模型列表和缺失模型检测。
 
 ### LoRA 提取
 

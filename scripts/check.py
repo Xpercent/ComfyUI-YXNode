@@ -7,12 +7,12 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from check_docs import check_docs
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = ("all", "nodes", "lora", "repair", "python", "js", "docs", "integration")
+TARGETS = ("all", "nodes", "model", "lora", "repair", "python", "js", "docs", "integration")
 
 
 def execute(*args):
@@ -54,10 +54,11 @@ def integration():
             info = json.load(response).get(name, {})
         if info.get("output") != outputs or info.get("category") != "YXNode":
             raise SystemExit(f"Missing or incompatible node: {name}")
-    with urlopen(f"{base}/yxnode/loras/settings", timeout=10) as response:
-        if not isinstance(json.load(response).get("directories"), list):
-            raise SystemExit("Unexpected LoRA settings response")
-    print("ComfyUI node metadata and LoRA settings OK")
+    scan = Request(f"{base}/yxnode/models/scan", data=b'{"items":[]}', headers={"Content-Type": "application/json"})
+    with urlopen(scan, timeout=10) as response:
+        if not isinstance(json.load(response).get("directories"), dict):
+            raise SystemExit("Unexpected model scan response")
+    print("ComfyUI node metadata and model scan OK")
 
 
 def main():
@@ -69,8 +70,8 @@ def main():
         return
     if target in ("all", "docs"):
         check_docs(ROOT)
-    if target in ("all", "python", "nodes", "lora"):
-        python_tests(target if target in ("nodes", "lora") else "")
+    if target in ("all", "python", "nodes", "model", "lora"):
+        python_tests(target if target in ("nodes", "model", "lora") else "")
     if target not in ("docs", "python"):
         js_tests("" if target in ("all", "js") else target)
 

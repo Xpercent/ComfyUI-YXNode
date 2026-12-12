@@ -1,12 +1,12 @@
 import { app } from "../../../scripts/app.js";
 import { button, element } from "./dom.js";
-import { mountLora, resetLora, unmountLora } from "./lora/view.js";
+import { mountModels, resetModels, unmountModels } from "./models/view.js";
 import { renderExtraction } from "./lora/extract.js";
 import { refreshRepair, renderRepair } from "./repair/view.js";
 
 const SIDEBAR_ID = "yxnode";
-const PAGES = [["lora", "LoRA 下载"], ["repair", "缺失节点替换"], ["extract", "LoRA 提取"]];
-let selected = "lora";
+const PAGES = [["models", "模型下载"], ["repair", "缺失节点替换"], ["extract", "LoRA 提取"]];
+let selected = "models";
 let views;
 
 function selectPage(id) {
@@ -48,7 +48,7 @@ function render(container) {
         container.append(page);
     }
     renderExtraction(views.get("extract").page);
-    mountLora(views.get("lora").page);
+    mountModels(views.get("models").page);
     selectPage(selected);
 }
 
@@ -63,13 +63,13 @@ app.registerExtension({
             id: SIDEBAR_ID, type: "custom", title: "YXNode", tooltip: "YXNode", icon: "pi pi-download",
             render,
             destroy() {
-                unmountLora();
+                unmountModels();
                 views = undefined;
             },
         });
     },
     beforeLoadGraph() {
-        resetLora();
+        resetModels();
         views?.get("repair").page.replaceChildren();
         if (views) renderExtraction(views.get("extract").page);
     },

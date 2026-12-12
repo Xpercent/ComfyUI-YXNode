@@ -165,7 +165,7 @@ class LookupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(package.NODE_CLASS_MAPPINGS), {"UNetCheckpointMixedLoader", "LoadSaveImage", "CLIPTextEncodePositiveNegative"})
         self.assertEqual(package.WEB_DIRECTORY, "./web")
         self.assertEqual({r.path for r in server.PromptServer.instance.routes},
-                         {f"/yxnode/loras/{action}" for action in ["scan", "lookup", "download", "status", "settings"]})
+                         {f"/yxnode/models/{action}" for action in ["scan", "lookup", "download", "status"]})
 
 
 if __name__ == "__main__":

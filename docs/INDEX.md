@@ -9,8 +9,9 @@
 | CLIP 编码、负向零化 | [节点](nodes.md) | `yx_nodes/clip_text_encode.py` | nodes |
 | 图片上传、保存、预览恢复 | [节点](nodes.md) | `yx_nodes/load_save_image.py`、`web/js/load_save_image.js` | nodes |
 | 页面导航、控件、样式、宿主回调 | [宿主](comfyui.md) | `web/js/sidebar.js`、`web/js/dom.js`、`web/css/sidebar.css` | js |
-| 缺失文件扫描、提取加载器 | [LoRA](lora.md) | `web/js/lora/scan.js`、`web/js/lora/loaders.js`、`web/js/lora/extract.js` | lora |
-| 下载 UI、轮询和切图取消 | [LoRA](lora.md) | `web/js/lora/view.js`、`web/js/lora/download.js` | lora |
+| 缺失模型检测、下载 UI、轮询 | [模型](lora.md) | `web/js/models/scan.js`、`web/js/models/view.js`、`web/js/models/download.js` | model |
+| 模型目录、来源、下载与路由 | [模型](lora.md) | `backend/model_storage.py`、`backend/model_search.py`、`backend/model_tasks.py`、`backend/model_routes.py` | model |
+| LoRA 提取、保留的旧下载实现 | [LoRA](lora.md) | `web/js/lora/loaders.js`、`web/js/lora/extract.js`、`web/js/lora/view.js`、`web/js/lora/download.js` | lora |
 | 通用下载、FluxDown RPC、进度 | [架构](architecture.md) | `backend/download.py` | python |
 | LoRA 目录设置、文件检查、HTTP | [LoRA](lora.md) | `backend/lora_storage.py`、`backend/lora_routes.py` | lora |
 | LoRA 归档匹配、镜像、任务去重 | [LoRA](lora.md) | `backend/lora_search.py`、`backend/lora_tasks.py` | lora |
