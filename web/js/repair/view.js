@@ -60,7 +60,7 @@ function candidateList(root, { graph, node, type }, choices) {
         const info = element("div");
         const details = [
             `名称相似度 ${Math.round(Math.min(1, choice.score) * 100)}%`,
-            choice.dropped.size ? `应用后会断开 ${choice.dropped.size} 条无法匹配的连线，请在副本中检查。` : "",
+            choice.dropped.size ? `${choice.dropped.size} 条断线。` : "",
             choice.resetsWidgets ? "部分控件值将重置" : "",
             `接口匹配 ${Math.round(choice.interfaces * 100)}%`,
         ];
