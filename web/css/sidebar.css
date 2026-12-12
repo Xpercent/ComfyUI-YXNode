@@ -1,35 +1,29 @@
 .yxnode-sidebar {
     --yx-radius: 6px;
-    --yx-line: var(--border-color, var(--p-content-border-color, GrayText));
-    --yx-muted: var(--descrip-text, var(--p-text-muted-color, inherit));
+    --yx-line: var(--border-color, GrayText);
+    --yx-muted: var(--descrip-text, var(--p-text-muted-color));
     --yx-accent: var(--p-primary-color, Highlight);
+    --yx-hover: var(--p-hover-color, rgba(128, 128, 128, 0.16));
     display: flex;
     flex-direction: column;
     height: 100%;
     min-height: 0;
-    color: var(--fg-color, var(--p-text-color, inherit));
+    color: var(--fg-color, var(--p-text-color));
     background: var(--comfy-menu-bg, inherit);
-    font-family: inherit;
     font-size: 13px;
     line-height: 1.5;
 }
 
-.yxnode-sidebar,
 .yxnode-sidebar * {
     box-sizing: border-box;
 }
 
-.yxnode-sidebar-page:not([hidden]) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
+.yxnode-sidebar :focus-visible {
+    outline: 2px solid var(--yx-accent);
+    outline-offset: 2px;
 }
 
 .yxnode-sidebar button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     padding: 6px 12px;
     border: 1px solid var(--yx-line);
     border-radius: var(--yx-radius);
@@ -43,7 +37,7 @@
 
 .yxnode-sidebar button:hover:not(:disabled) {
     border-color: var(--yx-accent);
-    background: var(--p-hover-color, rgba(128, 128, 128, 0.16));
+    background: var(--yx-hover);
 }
 
 .yxnode-sidebar button:disabled {
@@ -51,11 +45,18 @@
     cursor: default;
 }
 
-.yxnode-sidebar button:focus-visible,
-.yxnode-sidebar a:focus-visible,
-.yxnode-sidebar select:focus-visible {
-    outline: 2px solid var(--yx-accent);
-    outline-offset: 2px;
+.yxnode-sidebar small,
+.yxnode-sidebar-status,
+.yxnode-lora-directory {
+    color: var(--yx-muted);
+    font-size: 12px;
+}
+
+.yxnode-sidebar-page:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
 }
 
 .yxnode-sidebar-header {
@@ -63,7 +64,6 @@
     align-items: center;
     flex-shrink: 0;
     justify-content: space-between;
-    gap: 8px;
     padding: 12px 12px 10px;
 }
 
@@ -87,18 +87,22 @@
 
 .yxnode-sidebar-header button:hover:not(:disabled) {
     border-color: transparent;
-    background: var(--p-hover-color, rgba(128, 128, 128, 0.16));
     color: inherit;
 }
 
-.yxnode-sidebar-nav {
+.yxnode-sidebar-nav,
+.yxnode-sidebar-toolbar,
+.yxnode-repair-modes {
     display: flex;
     flex-wrap: wrap;
     flex-shrink: 0;
+}
+
+.yxnode-sidebar-nav {
     gap: 4px;
     margin: 0 12px;
     padding: 3px;
-    border-radius: calc(var(--yx-radius) + 2px);
+    border-radius: 8px;
     background: var(--comfy-input-bg, rgba(128, 128, 128, 0.12));
 }
 
@@ -113,12 +117,12 @@
 
 .yxnode-sidebar-nav button:hover:not(:disabled):not([aria-current="page"]) {
     border-color: transparent;
-    background: var(--p-hover-color, rgba(128, 128, 128, 0.16));
+    background: var(--yx-hover);
     color: inherit;
 }
 
 .yxnode-sidebar-nav button[aria-current="page"],
-.yxnode-sidebar-nav button[aria-current="page"]:hover:not(:disabled) {
+.yxnode-sidebar-nav button[aria-current="page"]:hover {
     border-color: var(--yx-line);
     background: var(--comfy-menu-bg, Canvas);
     color: var(--yx-accent);
@@ -126,17 +130,12 @@
 }
 
 .yxnode-sidebar-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    flex-shrink: 0;
     gap: 8px;
     padding: 12px 12px 0;
 }
 
 .yxnode-sidebar-status {
     margin: 10px 12px;
-    color: var(--yx-muted);
-    font-size: 12px;
     line-height: 1.6;
     overflow-wrap: anywhere;
 }
@@ -157,8 +156,6 @@
     gap: 6px;
     margin: 12px 12px 0;
     min-width: 0;
-    color: var(--yx-muted);
-    font-size: 12px;
 }
 
 .yxnode-lora-directory select {
@@ -177,13 +174,19 @@
     margin: 10px 12px 0;
 }
 
-.yxnode-lora-row {
+.yxnode-lora-row,
+.yxnode-repair-issue {
+    border-top: 1px solid var(--yx-line);
+    padding: 10px 0;
+    overflow-wrap: anywhere;
+}
+
+.yxnode-lora-row,
+.yxnode-repair-candidate {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 0;
-    border-top: 1px solid var(--yx-line);
+    gap: 8px;
 }
 
 .yxnode-lora-info {
@@ -191,60 +194,35 @@
     flex-direction: column;
     gap: 4px;
     min-width: 0;
-    overflow-wrap: anywhere;
 }
 
-.yxnode-lora-info strong {
-    font-size: 13px;
+.yxnode-lora-info strong,
+.yxnode-repair-issue p {
+    margin: 0;
     font-weight: 600;
-}
-
-.yxnode-lora-info small {
-    color: var(--yx-muted);
-    font-size: 12px;
 }
 
 .yxnode-lora-info a {
     color: var(--yx-accent);
     font-size: 12px;
     text-decoration: underline;
-    text-underline-offset: 2px;
 }
 
-.yxnode-lora-info small.yxnode-lora-error,
-.yxnode-lora-error {
+.yxnode-sidebar .yxnode-lora-error {
     color: var(--error-text, var(--p-red-400, inherit));
 }
 
 .yxnode-repair-modes {
-    display: flex;
-    flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 8px;
 }
 
 .yxnode-repair-modes button[aria-pressed="true"],
-.yxnode-repair-modes button[aria-pressed="true"]:hover:not(:disabled) {
+.yxnode-repair-modes button[aria-pressed="true"]:hover {
     border-color: var(--yx-accent);
-    background: var(--p-hover-color, rgba(128, 128, 128, 0.16));
+    background: var(--yx-hover);
     background: color-mix(in srgb, var(--yx-accent) 16%, transparent);
     color: var(--yx-accent);
-}
-
-.yxnode-repair-issue {
-    border-top: 1px solid var(--yx-line);
-    padding: 12px 0;
-    overflow-wrap: anywhere;
-}
-
-.yxnode-repair-issue p {
-    margin: 0;
-    font-weight: 600;
-}
-
-.yxnode-repair-issue small {
-    color: var(--yx-muted);
-    font-size: 12px;
 }
 
 .yxnode-repair-candidates {
@@ -256,10 +234,6 @@
 }
 
 .yxnode-repair-candidate {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
     padding: 8px 10px;
     border: 1px solid var(--yx-line);
     border-radius: var(--yx-radius);
@@ -269,9 +243,4 @@
     display: grid;
     gap: 2px;
     min-width: 0;
-}
-
-.yxnode-repair-candidate small {
-    color: var(--yx-muted);
-    font-size: 12px;
 }
