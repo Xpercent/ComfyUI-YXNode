@@ -59,7 +59,9 @@ ComfyUI/custom_nodes/ComfyUI-YXNode
 
 重启 ComfyUI。
 
-本仓库的 `install.bat` 使用固定目标路径 `D:\AI\ComfyUI\custom_nodes\ComfyUI-YXNode`，且会删除该目标目录后再复制。仅在确认目标路径及其内容可被替换时使用；其他安装路径请手动复制仓库目录。
+Windows 下 `install.bat` 调用 Python 3.10+ 安装到 `D:\AI\ComfyUI\custom_nodes\ComfyUI-YXNode`。只复制运行文件并清理旧版前端入口，保留目标目录的 config.json，不覆盖 Git 仓库。其他路径可执行 `python scripts/install.py "路径/custom_nodes/ComfyUI-YXNode"`。不要同时安装两份插件。
+
+开发入口：[任务索引](docs/INDEX.md) · [无浏览器验证](docs/testing.md)。
 
 ## 节点分类
 

@@ -1,0 +1,16 @@
+{
+  "id": "root",
+  "nodes": [
+    {"id": 1, "type": "Source", "outputs": [{"links": [10, 999]}]},
+    {"id": 2, "type": "ImageFilter", "inputs": [{"name":"image", "type":"IMAGE", "link":10}],
+     "outputs": [{"name":"mask", "type":"MASK", "links":[11]}, {"name":"image", "type":"IMAGE", "links":[12]}],
+     "widgets_values_named": {"weight":0.75, "style":"old"}},
+    {"id": 3, "type": "Sink", "inputs": [{"link":11}, {"link":12}]}
+  ],
+  "links": [[10, 1, 0, 2, 0, "IMAGE"], [11, 2, 0, 3, 0, "MASK"],
+            {"id":12, "origin_id":2, "origin_slot":1, "target_id":3, "target_slot":1, "type":"IMAGE"}],
+  "floatingLinks": [{"id":13, "origin_id":2, "origin_slot":1, "target_id":-1, "target_slot":0, "type":"IMAGE"}],
+  "extra": {"linkExtensions":[{"id":11}, {"id":12}], "linkPresentation":{"11":{}, "12":{}}},
+  "reroutes": [{"linkIds":[11,12]}],
+  "definitions": {"subgraphs": [{"id":"inner", "nodes":[{"id":2, "type":"ImageFilter", "inputs":[{"link":10}]}], "links":[]}]}
+}

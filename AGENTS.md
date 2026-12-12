@@ -1,25 +1,42 @@
-# AGENTS.md
+# YXNode 开发入口
 
-## 项目结构
+ComfyUI 自定义节点包：三个 Python 节点 + 图片预览 + 侧边栏（LoRA 下载、提取、缺失节点替换）。
 
-- 本仓库是 ComfyUI 自定义节点包。`__init__.py` 导出 `NODE_CLASS_MAPPINGS`、`NODE_DISPLAY_NAME_MAPPINGS` 和 `WEB_DIRECTORY = "./web"`，节点实现在独立的 Python 模块中。
-- 在 `registration.py` 中集中注册节点类和显示名称。保持既有节点 ID、输入名、输入顺序和输出类型兼容旧工作流。
-- YXNode 节点应出现在「COMFY 节点 → YXNode」。使用 `CATEGORY = "YXNode"` 和 `ESSENTIALS_CATEGORY = "YXNode"`；在当前前端仅设置 `CATEGORY` 不会把节点移出「扩展」分组。不要伪装成内置节点或修改 ComfyUI 安装目录来实现分类。
-- 前端扩展放在 `web/js/`，用 `app.registerExtension` 注册，并按节点 ID 限定作用范围。覆盖节点生命周期回调时保留原回调。
+## 开始任务
 
-## ComfyUI 兼容性
+1. 看 [任务索引](docs/INDEX.md)，只读对应专题、实现和测试；不要求通读仓库。
+2. 跨端改动先查 [架构](docs/architecture.md) 和功能文档中的字段约定。
+3. 涉及宿主行为查 [ComfyUI](docs/comfyui.md)，对照目标版本官方实现，避免猜测。
+4. 修改前区分当前源码、安装副本和用户数据。不要在安装目录或 ComfyUI 源码上开发。
 
-- 本机官方实现可参考 `D:\AI\ComfyUI-aki-v3.2\ComfyUI`。涉及节点参数、模型列表、条件处理或图像保存时，先核对该版本的 `nodes.py`，优先复用官方节点。节点运行时通过 `folder_paths` 获取目录，本机绝对路径仅用于查阅官方实现或配置安装脚本。
-- 混合加载器的控件顺序为 `unet`、`clip`、`vae`、`type`、`checkpoint`、`mode`。`type` 与官方 `CLIPLoader` 保持一致。UNet 模式只加载独立的 UNet、CLIP 和 VAE，Checkpoint 模式只加载 checkpoint。输出类型依次为 `MODEL`、`CLIP`、`VAE`。
-- `CLIPTextEncodePositiveNegative` 接收 `clip`，控件依次为正向提示词、负向提示词和条件零化开关，输出 `positive`、`negative` 两个 `CONDITIONING`。默认通过官方 `CLIPTextEncode` 分别编码两段提示词。开启零化后跳过负向文本编码，将正向条件交给 `ConditioningZeroOut` 生成 `negative`，同时保留原始 `positive`。
-- `LoadSaveImage` 保留“选择文件上传”按钮并隐藏文件选择框，上传文件引用通过隐藏的 `load_image` 控件保存。优先使用已连接的 `image`，否则加载上传文件，两者都为空时静默跳过保存和依赖输出的分支。节点通过官方 `LoadImage` 加载、`SaveImage` 保存并输出实际路径。复制节点和重新加载工作流时恢复原生预览。
+## 代码约束
 
-## 本机安装
+- Python 3.10+、原生 ES Modules；不引入构建步骤。小功能直接写函数，按职责而非行数拆分。
+- 节点显式注册，优先复用宿主节点。模型目录来自 folder_paths，运行时代码不写本机路径。
+- 纯算法不要导入 app、LiteGraph、DOM 或 PromptServer；副作用留在入口、视图和 I/O 模块。
+- 前端扩展限定作用范围；包装生命周期须保留原回调及返回值。卸载、切换工作流时处理过期请求。
+- 功能变更同步更新其直接调用方和测试。不为旧 API 额外创建兼容层。
+- 测试默认离线；配置、模型、虚拟环境、下载物和缓存不得入库。不要擅自安装到用户环境。
 
-- `install.bat` 将项目复制到 `D:\AI\ComfyUI\custom_nodes\ComfyUI-YXNode`，运行时会替换整个目标目录，并从副本中移除 `.git`、`__pycache__` 和 `output` 目录。`DEST` 是部署目标，上文的 ComfyUI 路径用于核对官方实现。
+## 验证
 
-## 验证与提交
+- 在仓库根目录运行 `python scripts/check.py <目标>`：nodes / lora / repair / python / js / docs。
+- 跨模块或提交前运行 `python scripts/check.py`；失败先定位具体用例，不能以跳过代替通过。
+- 环境安装、单测定位和可选实机检查见 [testing](docs/testing.md)。不要把模拟通过说成实机或视觉验证。
 
-- 修改 Python 节点后至少检查语法、包导入和节点注册。涉及混合加载或条件零化时分别验证两种模式及其输出，可用模拟对象检查分支，并说明是否使用了真实模型。
-- 涉及菜单分类时，检查本机 ComfyUI 前端的分组行为。修改图像保存或预览时，验证两种图像来源、实际保存路径，以及复制节点和重新加载工作流后的预览恢复。
-- 不提交模型权重、本机配置、虚拟环境或 Python 缓存。
+## 收尾时自主维护
+
+对照本次改动逐项判断，不等用户提醒。规则、行为或入口变了就在同一提交更新对应文档：
+
+| 变更 | 更新 |
+|---|---|
+| 移动、新增、删除入口或测试 | [任务索引](docs/INDEX.md)，依赖方向改变再改 [架构](docs/architecture.md) |
+| 节点、预览行为 | [节点](docs/nodes.md) |
+| 下载、提取、HTTP 字段 | [LoRA](docs/lora.md) |
+| 匹配、替换、连线 | [工作流](docs/repair.md) |
+| 验证过的宿主陷阱、测试命令 | [ComfyUI](docs/comfyui.md)、[测试](docs/testing.md) |
+| 使用方法、安装方式 | [README](README.md) |
+
+- 仅全局规范变化才改本文件，硬上限 150 行；普通实现调整无须写日志或复制源码。
+- 文档使用相对链接、函数名和短表格，不引用行号。运行 docs 检查；语义与测试边界人工对照。
+- 交付时报告实际执行命令、结果、未覆盖的风险；保持用户改动不动。

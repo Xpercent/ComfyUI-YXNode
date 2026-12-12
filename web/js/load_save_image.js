@@ -1,6 +1,13 @@
 import { app } from "../../../scripts/app.js";
 
-const restoringPreviews = new WeakSet();
+const restoringPreviews = new WeakMap();
+
+function cancelRestore(node) {
+    const pending = restoringPreviews.get(node);
+    if (!pending) return;
+    node.isLoading = pending.wasLoading;
+    restoringPreviews.delete(node);
+}
 
 function nodeOutputKey(node) {
     const { graph, id } = node;
@@ -32,7 +39,7 @@ app.registerExtension({
             const upload = this.widgets.find((widget) => widget.name === "upload");
             upload.options = {
                 ...upload.options,
-                surfaces: { ...upload.options.surfaces, vueNode: "shown" },
+                surfaces: { ...upload.options?.surfaces, vueNode: "shown" },
             };
 
             const preview = this.addWidget("text", "__yx_saved_preview", "", () => {}, {
@@ -45,7 +52,7 @@ app.registerExtension({
             const node = this;
             file.callback = function () {
                 preview.value = "";
-                restoringPreviews.delete(node);
+                cancelRestore(node);
                 return originalCallback?.apply(this, arguments);
             };
 
@@ -54,19 +61,21 @@ app.registerExtension({
 
         const originalExecuted = nodeType.prototype.onExecuted;
         nodeType.prototype.onExecuted = function (message) {
-            originalExecuted?.apply(this, arguments);
+            const result = originalExecuted?.apply(this, arguments);
             const saved = message?.images?.[0];
-            if (!saved || !this.__yxSavedPreviewWidget) return;
-
-            this.__yxSavedPreviewWidget.value = JSON.stringify(saved);
-            restoringPreviews.delete(this);
+            if (saved && this.__yxSavedPreviewWidget) {
+                this.__yxSavedPreviewWidget.value = JSON.stringify(saved);
+                cancelRestore(this);
+            }
+            return result;
         };
 
         const originalConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
+            cancelRestore(this);
             const result = originalConfigure?.apply(this, arguments);
             const preview = this.__yxSavedPreviewWidget;
-            if (!preview?.value || restoringPreviews.has(this)) return result;
+            if (!preview?.value) return result;
             const serialized = preview.value;
 
             let saved;
@@ -77,12 +86,13 @@ app.registerExtension({
             }
             if (!saved?.filename) return result;
 
-            const wasLoading = this.isLoading;
+            const pending = { wasLoading: this.isLoading };
             this.isLoading = true;
-            restoringPreviews.add(this);
+            restoringPreviews.set(this, pending);
             requestAnimationFrame(() => {
-                this.isLoading = wasLoading;
-                if (!restoringPreviews.delete(this) || !this.graph || preview.value !== serialized) return;
+                if (restoringPreviews.get(this) !== pending) return;
+                cancelRestore(this);
+                if (!this.graph || preview.value !== serialized) return;
                 app.nodeOutputs[nodeOutputKey(this)] = { images: [saved] };
                 this.graph.setDirtyCanvas(true, true);
             });

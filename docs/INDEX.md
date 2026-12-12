@@ -1,0 +1,23 @@
+# 任务索引
+
+路径相对仓库根目录。先看对应专题，再打开目标文件与同名测试。最后一列是 `python scripts/check.py` 的参数。
+
+| 任务 | 专题 | 实现入口 | 验证 |
+|---|---|---|---|
+| 新增节点、注册、分类 | [节点](nodes.md) | `registration.py`、`yx_nodes/` | nodes |
+| UNet / Checkpoint 加载、模型列表 | [节点](nodes.md) | `yx_nodes/mixed_loader.py` | nodes |
+| CLIP 编码、负向零化 | [节点](nodes.md) | `yx_nodes/clip_text_encode.py` | nodes |
+| 图片上传、保存、预览恢复 | [节点](nodes.md) | `yx_nodes/load_save_image.py`、`web/js/load_save_image.js` | nodes |
+| 页面导航、控件、样式、宿主回调 | [宿主](comfyui.md) | `web/js/sidebar.js`、`web/js/dom.js`、`web/css/sidebar.css` | js |
+| 缺失文件扫描、提取加载器 | [LoRA](lora.md) | `web/js/lora/scan.js`、`web/js/lora/loaders.js`、`web/js/lora/extract.js` | lora |
+| 下载 UI、轮询和切图取消 | [LoRA](lora.md) | `web/js/lora/view.js`、`web/js/lora/download.js` | lora |
+| 目录设置、文件检查、HTTP | [LoRA](lora.md) | `lora/storage.py`、`lora/routes.py` | lora |
+| 归档匹配、镜像、下载任务 | [LoRA](lora.md) | `lora/search.py`、`lora/download.py` | lora |
+| 缺失节点、匹配与排序 | [修复](repair.md) | `web/js/repair/scan.js`、`web/js/repair/match.js` | repair |
+| 修复副本、端口与连线 | [修复](repair.md) | `web/js/repair/replace.js`、`web/js/repair/view.js` | repair |
+| 部署文件范围 | [宿主](comfyui.md) | `install.bat`、`scripts/install.py`、`tests/python/test_install.py` | python |
+| 测试入口、文档一致性 | [测试](testing.md) | `scripts/check.py`、`scripts/check_docs.py` | all |
+
+[依赖方向](architecture.md) · [用户功能与安装](../README.md) · [开发规范](../AGENTS.md)
+
+用例：`tests/python/` 下 test_功能名开头；`tests/js/` 下功能名开头。节点与侧边栏入口测试归 nodes；安装测试归 python。

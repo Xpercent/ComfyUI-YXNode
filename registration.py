@@ -1,8 +1,8 @@
 """Register the nodes exposed by this ComfyUI package."""
 
-from .clip_text_encode import CLIPTextEncodePositiveNegative
-from .load_save_image import LoadSaveImage
-from .unet_checkpoint_loader import UNetCheckpointMixedLoader
+from .yx_nodes.clip_text_encode import CLIPTextEncodePositiveNegative
+from .yx_nodes.load_save_image import LoadSaveImage
+from .yx_nodes.mixed_loader import UNetCheckpointMixedLoader
 
 
 NODE_CLASS_MAPPINGS = {

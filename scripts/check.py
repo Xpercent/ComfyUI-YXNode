@@ -1,0 +1,79 @@
+"""Run offline checks by default. Integration is always explicit."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from urllib.request import urlopen
+
+from check_docs import check_docs
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = ("all", "nodes", "lora", "repair", "python", "js", "docs", "integration")
+
+
+def execute(*args):
+    result = subprocess.run(args, cwd=ROOT)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+
+
+def python_tests(prefix):
+    python = Path(sys.executable)
+    if sys.prefix == sys.base_prefix:
+        local = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if local.is_file():
+            python = local
+    pattern = f"test_{prefix}*.py"
+    if not any((ROOT / "tests/python").glob(pattern)):
+        raise SystemExit(f"Missing Python tests: {pattern}")
+    execute(python, "-m", "unittest", "discover", "-s", "tests/python", "-p", pattern)
+
+
+def js_tests(prefix):
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("Node.js >=22 required")
+    files = sorted((ROOT / "tests/js").glob(f"{prefix}*.test.js"))
+    if not files:
+        raise SystemExit(f"Missing JS tests: {prefix}*.test.js")
+    execute(node, "--test", *files)
+
+
+def integration():
+    base = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+    for name, outputs in {
+        "UNetCheckpointMixedLoader": ["MODEL", "CLIP", "VAE"],
+        "CLIPTextEncodePositiveNegative": ["CONDITIONING", "CONDITIONING"],
+        "LoadSaveImage": ["IMAGE", "STRING"],
+    }.items():
+        with urlopen(f"{base}/object_info/{name}", timeout=10) as response:
+            info = json.load(response).get(name, {})
+        if info.get("output") != outputs or info.get("category") != "YXNode":
+            raise SystemExit(f"Missing or incompatible node: {name}")
+    with urlopen(f"{base}/yxnode/loras/settings", timeout=10) as response:
+        if not isinstance(json.load(response).get("directories"), list):
+            raise SystemExit("Unexpected LoRA settings response")
+    print("ComfyUI node metadata and LoRA settings OK")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", nargs="?", default="all", choices=TARGETS)
+    target = parser.parse_args().target
+    if target == "integration":
+        integration()
+        return
+    if target in ("all", "docs"):
+        check_docs(ROOT)
+    if target in ("all", "python", "nodes", "lora"):
+        python_tests(target if target in ("nodes", "lora") else "")
+    if target not in ("docs", "python"):
+        js_tests("" if target in ("all", "js") else target)
+
+
+if __name__ == "__main__":
+    main()

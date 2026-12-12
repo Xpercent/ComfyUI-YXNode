@@ -4,3 +4,5 @@ __pycache__/
 venv/
 .env
 /config.json
+/output/
+node_modules/

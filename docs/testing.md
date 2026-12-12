@@ -1,0 +1,27 @@
+# 无浏览器验证
+
+在项目根目录执行。Python 3.10+、Node.js 22+，无 npm 依赖。首次准备需可用的 aiohttp 安装源或离线 wheel：
+
+```bat
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+python scripts/check.py
+```
+
+POSIX 用 `.venv/bin/python`。未激活虚拟环境时检查脚本优先使用本项目 .venv 运行 Python 单测。缺依赖、缺测试文件、断言失败都应非零退出。
+
+| `python scripts/check.py` 后缀 | 范围 |
+|---|---|
+| 无 / all | docs + python + js，离线，不启动宿主、浏览器或 GPU |
+| nodes | 宿主替身下导入包、模型与图像分支、预览生命周期、扩展加载 |
+| lora | 后端解析、下载、路由、配置和前端扫描、状态、提取 |
+| repair | 缺失识别、候选、连线、修复副本 |
+| python / js | 分语言运行 unittest / node:test |
+| docs | AGENTS 行数、仓库内 Markdown 文件链接、INDEX 反引号路径；不验证段落锚点或业务语义 |
+| integration | 显式读已安装宿主的 object_info 与 LoRA settings；默认 http://127.0.0.1:8188，环境变量 COMFYUI_URL 可覆盖 |
+
+新增用例：`tests/python/test_<功能>*.py`、`tests/js/<功能>*.test.js`。可在虚拟环境下用 `python -m unittest discover -s tests/python -p test_nodes.py` 或 `node --test tests/js/nodes.test.js` 定位。更多命令见 [验证入口](../scripts/check.py)。
+
+测试只在临时目录操作模型与配置；网络用模拟响应或回环服务。新工作流样本只保留必要的图、槽、链接和控件，去除隐私和真实路径。异步测试控制响应顺序而非等待实际轮询。
+
+**边界**：离线模拟不证明宿主真实渲染、菜单位置、拖拽、模型推理、第三方站点或 FluxDown 可用。integration 也不提交工作流、不下载模型。涉及视觉变更时需在实际宿主另行验收。

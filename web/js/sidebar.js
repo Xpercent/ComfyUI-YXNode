@@ -1,26 +1,13 @@
 import { app } from "../../../scripts/app.js";
-import { mountLora, resetLora, unmountLora } from "./lora_download.js";
-import { renderExtraction } from "./lora_extract.js";
-import { refreshRepair, renderRepair } from "./workflow_repair.js";
+import { button, element } from "./dom.js";
+import { mountLora, resetLora, unmountLora } from "./lora/view.js";
+import { renderExtraction } from "./lora/extract.js";
+import { refreshRepair, renderRepair } from "./repair/view.js";
 
 const SIDEBAR_ID = "yxnode";
 const PAGES = [["lora", "LoRA 下载"], ["repair", "缺失节点替换"], ["extract", "LoRA 提取"]];
 let selected = "lora";
 let views;
-
-function element(tag, text, className) {
-    const el = document.createElement(tag);
-    if (text) el.textContent = text;
-    if (className) el.className = className;
-    return el;
-}
-
-function button(text, action) {
-    const el = element("button", text);
-    el.type = "button";
-    el.addEventListener("click", action);
-    return el;
-}
 
 function selectPage(id) {
     selected = id;
@@ -70,7 +57,7 @@ app.registerExtension({
     setup() {
         const style = document.createElement("link");
         style.rel = "stylesheet";
-        style.href = new URL("../css/yxnode_sidebar.css", import.meta.url).href;
+        style.href = new URL("../css/sidebar.css", import.meta.url).href;
         document.head.append(style);
         app.extensionManager.sidebarTab.registerSidebarTab({
             id: SIDEBAR_ID, type: "custom", title: "YXNode", tooltip: "YXNode", icon: "pi pi-download",
