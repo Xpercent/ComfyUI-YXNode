@@ -1,55 +1,20 @@
-"""FluxDown RPC and per-registration download state."""
+"""LoRA lookup, deduplication and local file reconciliation per route table."""
 
 import asyncio
-import json
-import os
-import re
-from urllib.error import URLError
-from urllib.request import Request, urlopen
 
-from .storage import download_target, local_file
+from . import download
+from .lora_storage import download_target, local_file
 
-DEFAULT_RPC = "http://127.0.0.1:17800/jsonrpc"
 SERVICE_ERRORS = (OSError, ValueError, KeyError, TypeError)
 
 
-class FluxRpcError(ValueError):
-    pass
-
-
-def flux_rpc(method, params):
-    rpc = os.environ.get("FLUXDOWN_RPC", DEFAULT_RPC)
-    payload = {"jsonrpc": "2.0", "id": "yxnode", "method": method, "params": params}
-    request = Request(rpc, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
-    try:
-        with urlopen(request, timeout=15) as response:
-            result = json.load(response)
-    except (URLError, TimeoutError) as error:
-        raise ValueError("无法连接 FluxDown，请确认下载器正在运行且已开启 aria2 RPC 兼容 API") from error
-    if "error" in result:
-        raise FluxRpcError(f"FluxDown：{result['error'].get('message', 'RPC 调用失败')}")
-    return result["result"]
-
-
-def task_status(reference, gid, roots):
-    try:
-        status = flux_rpc("aria2.tellStatus", [gid, ["status", "completedLength", "totalLength", "downloadSpeed", "errorMessage"]])
-    except FluxRpcError as error:
-        if not re.search(r"GID .+ (?:is )?not found", str(error), re.IGNORECASE):
-            raise
-        status = {"status": "removed", "errorMessage": "FluxDown 已清除此任务，可重新下载"}
-    state = status["status"]
-    if state not in {"waiting", "active", "paused", "error", "removed", "complete"}:
-        raise ValueError("FluxDown 返回未知任务状态")
-    if state in {"error", "removed", "complete"} and local_file(reference, roots):
-        state = "complete"
-        status["errorMessage"] = ""
-    elif state == "complete":
-        state = "removed"
-        status["errorMessage"] = "下载文件已移走，可重新下载"
-    result = {"path": reference, "gid": gid, "state": state,
-              "completed": status.get("completedLength", "0"), "total": status.get("totalLength", "0"),
-              "speed": status.get("downloadSpeed", "0"), "error": status.get("errorMessage", "")}
+def lora_status(reference, gid, roots):
+    result = download.task_status(gid)
+    result["path"] = reference
+    if result["state"] in {"error", "removed", "complete"} and local_file(reference, roots):
+        result.update(state="complete", error="")
+    elif result["state"] == "complete":
+        result.update(state="removed", error="下载文件已移走，可重新下载")
     return result
 
 
@@ -76,7 +41,7 @@ class Downloads:
         if not task:
             return None
         try:
-            result = await asyncio.to_thread(task_status, reference, task["gid"], roots)
+            result = await asyncio.to_thread(lora_status, reference, task["gid"], roots)
         except SERVICE_ERRORS as error:
             result = {**task, "state": "unavailable", "error": str(error)}
         # A slower poll must never overwrite a newer status or a replacement GID.
@@ -109,12 +74,7 @@ class Downloads:
             if local_file(reference, roots):
                 return {"path": reference, "state": "complete"}
             target = download_target(reference, directory)
-            await asyncio.to_thread(target.parent.mkdir, parents=True, exist_ok=True)
-            options = {"dir": target.parent.as_posix(), "out": target.name,
-                       "continue": "true", "allow-overwrite": "false", "auto-file-renaming": "false"}
-            gid = await asyncio.to_thread(flux_rpc, "aria2.addUri", [[match["url"]], options])
-            if not isinstance(gid, str) or not gid:
-                raise ValueError("FluxDown 未返回任务 ID")
+            gid = await asyncio.to_thread(download.submit, match["url"], target)
             task = {"path": reference, "gid": gid, "state": "waiting"}
             self.tasks[reference] = task
             return task

@@ -18,11 +18,23 @@ class InstallTests(unittest.TestCase):
             self.assertFalse(legacy.exists())
             self.assertEqual(config.read_text(encoding="utf-8"), '{"user": 42}')
             self.assertEqual({p.name for p in dest.iterdir()}, {
-                "config.json", "__init__.py", "registration.py", "lora", "yx_nodes", "web",
+                "config.json", "__init__.py", "registration.py", "backend", "yx_nodes", "web",
             })
             for entry in ("web/js/sidebar.js", "web/js/repair/view.js", "web/js/lora/view.js",
-                          "web/css/sidebar.css", "lora/routes.py", "yx_nodes/mixed_loader.py"):
+                          "web/css/sidebar.css", "backend/lora_routes.py", "backend/download.py",
+                          "backend/lora_tasks.py", "yx_nodes/mixed_loader.py"):
                 self.assertTrue((dest / entry).is_file(), entry)
+
+    def test_upgrade_removes_old_package_files_but_keeps_unrelated_content(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ComfyUI-YXNode"
+            previous = dest / "lora"
+            previous.mkdir(parents=True)
+            (previous / "download.py").touch()
+            (previous / "my_settings.json").touch()
+            install(dest)
+            self.assertFalse((previous / "download.py").exists())
+            self.assertTrue((previous / "my_settings.json").is_file())
 
     def test_refuse_source_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:

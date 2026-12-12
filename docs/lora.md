@@ -8,7 +8,7 @@
 
 ## API
 
-[注册入口](../lora/routes.py)；下表路径统一加 `/yxnode/loras/`，请求体是 JSON 对象，names 为路径数组。
+[注册入口](../backend/lora_routes.py)；下表路径统一加 `/yxnode/loras/`，请求体是 JSON 对象，names 为路径数组。
 
 | 方法 | 输入 | 成功响应 |
 |---|---|---|
@@ -18,8 +18,8 @@
 | POST download | {names, directory?} | {items}，逐项返回任务或错误，不接受客户端指定下载 URL |
 | POST status | {names} | {items}，没有任务的路径会省略 |
 
-- [storage](../lora/storage.py)：仅允许 ComfyUI 已注册的 loras 根目录；拒绝越界路径，带 .aria2 旁文件视为未完成。根目录 config.json 的 lora_download_directory 无效时回退首项，写入时保留其余字段。
-- [Search.lookup](../lora/search.py)：完整文件名、类型 LORA/LOCON、同名 HF 地址才返回 ready 并生成镜像地址；其余为 not_found 或 no_huggingface。按文件名合并并发查询，缓存 15 分钟，失败不缓存。
-- [Downloads.submit / status](../lora/download.py)：以相对路径去重，FluxDown JSON-RPC 地址可由 FLUXDOWN_RPC 设置。任务含 path / gid / state，进度 completed / total / speed。waiting、active、paused 持续跟踪；unavailable 表示暂时读不到状态，不重复提交；error、removed 可重试；complete 要有本地文件。
+- [storage](../backend/lora_storage.py)：仅允许 ComfyUI 已注册的 loras 根目录；拒绝越界路径，带 .aria2 旁文件视为未完成。根目录 config.json 的 lora_download_directory 无效时回退首项，写入时保留其余字段。
+- [Search.lookup](../backend/lora_search.py)：完整文件名、类型 LORA/LOCON、同名 HF 地址才返回 ready 并生成镜像地址；其余为 not_found 或 no_huggingface。按文件名合并并发查询，缓存 15 分钟，失败不缓存。
+- [Downloads.submit / status](../backend/lora_tasks.py)：以相对路径去重，FluxDown JSON-RPC 地址可由 FLUXDOWN_RPC 设置。任务含 path / gid / state，进度 completed / total / speed。waiting、active、paused 持续跟踪；unavailable 表示暂时读不到状态，不重复提交；error、removed 可重试；complete 要有本地文件。
 
 验证：`python scripts/check.py lora`。修改 JSON 字段时同时检查前端请求、后端路由和两端测试。

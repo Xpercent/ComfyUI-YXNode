@@ -15,7 +15,7 @@ from aiohttp.test_utils import TestClient, TestServer
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 try:
-    from lora import download, routes, search, storage
+    from backend import download, lora_routes as routes, lora_search as search, lora_storage as storage
 finally:
     sys.path.pop(0)
 

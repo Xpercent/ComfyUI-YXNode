@@ -15,7 +15,7 @@ from aiohttp import web
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 try:
-    from lora import download, search, storage
+    from backend import download, lora_search as search, lora_storage as storage
 finally:
     sys.path.pop(0)
 

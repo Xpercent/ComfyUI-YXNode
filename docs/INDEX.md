@@ -11,8 +11,9 @@
 | 页面导航、控件、样式、宿主回调 | [宿主](comfyui.md) | `web/js/sidebar.js`、`web/js/dom.js`、`web/css/sidebar.css` | js |
 | 缺失文件扫描、提取加载器 | [LoRA](lora.md) | `web/js/lora/scan.js`、`web/js/lora/loaders.js`、`web/js/lora/extract.js` | lora |
 | 下载 UI、轮询和切图取消 | [LoRA](lora.md) | `web/js/lora/view.js`、`web/js/lora/download.js` | lora |
-| 目录设置、文件检查、HTTP | [LoRA](lora.md) | `lora/storage.py`、`lora/routes.py` | lora |
-| 归档匹配、镜像、下载任务 | [LoRA](lora.md) | `lora/search.py`、`lora/download.py` | lora |
+| 通用下载、FluxDown RPC、进度 | [架构](architecture.md) | `backend/download.py` | python |
+| LoRA 目录设置、文件检查、HTTP | [LoRA](lora.md) | `backend/lora_storage.py`、`backend/lora_routes.py` | lora |
+| LoRA 归档匹配、镜像、任务去重 | [LoRA](lora.md) | `backend/lora_search.py`、`backend/lora_tasks.py` | lora |
 | 缺失节点、匹配与排序 | [修复](repair.md) | `web/js/repair/scan.js`、`web/js/repair/match.js` | repair |
 | 修复副本、端口与连线 | [修复](repair.md) | `web/js/repair/replace.js`、`web/js/repair/view.js` | repair |
 | 部署文件范围 | [宿主](comfyui.md) | `install.bat`、`scripts/install.py`、`tests/python/test_install.py` | python |
