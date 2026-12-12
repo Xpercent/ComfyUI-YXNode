@@ -5,7 +5,7 @@ import asyncio
 from aiohttp import web
 
 from .model_search import Search, mirror
-from .model_storage import directories, installed, reference
+from .model_storage import defaults, directories, installed, reference
 from .model_tasks import Downloads, ERRORS
 
 
@@ -38,6 +38,24 @@ def register_routes(routes):
 
     search = Search()
     downloads = Downloads()
+    settings_lock = asyncio.Lock()
+
+    async def preferences(folders, **change):
+        try:
+            async with settings_lock:
+                return await asyncio.to_thread(defaults, folders, **change)
+        except (OSError, ValueError) as error:
+            raise web.HTTPInternalServerError(text=f"无法读写模型下载设置：{error}") from None
+
+    @routes.post("/yxnode/models/settings")
+    async def settings(request):
+        data = await body(request)
+        folders = directories(folder_paths)
+        category, root = data.get("category"), data.get("root")
+        if not isinstance(category, str) or root not in folders.get(category, ()):
+            raise web.HTTPBadRequest(text="请选择该模型类型已注册的目录")
+        selected = await preferences(folders, category=category, root=root)
+        return web.json_response({"directories": folders, "defaults": selected})
 
     @routes.post("/yxnode/models/scan")
     async def scan(request):
@@ -60,14 +78,18 @@ def register_routes(routes):
             hint = mirror(item.get("hint"), path.rsplit("/", 1)[-1])
             if key not in missing or hint:
                 missing[key] = {"category": category, "path": path, "hint": hint,
-                                "state": "pending" if category else "unclassified", **(task or {})}
-        return web.json_response({"directories": folders, "items": [*missing.values(), *invalid]})
+                                "state": "pending", **(task or {})}
+        return web.json_response({"directories": folders, "defaults": await preferences(folders),
+                                  "items": [*missing.values(), *invalid]})
 
     @routes.post("/yxnode/models/lookup")
     async def lookup(request):
         item = await body(request)
         try:
-            category, path = model_key(item, directories(folder_paths))
+            if item.get("category") is None:
+                category, path = None, reference(item.get("path"))
+            else:
+                category, path = model_key(item, directories(folder_paths))
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         try:
@@ -79,12 +101,13 @@ def register_routes(routes):
     @routes.post("/yxnode/models/download")
     async def submit(request):
         folders = directories(folder_paths)
+        selected = await preferences(folders)
         results = []
         for item in await items(request):
             try:
                 category, path = key = model_key(item, folders)
                 roots = folders[category]
-                root = item.get("root", roots[0])
+                root = item.get("root", selected[category])
                 if root not in roots:
                     raise ValueError("保存位置必须是该类型已注册的目录")
                 url = mirror(item.get("url"), path.rsplit("/", 1)[-1])

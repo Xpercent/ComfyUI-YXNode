@@ -36,9 +36,10 @@ ComfyUI 自定义节点包，提供模型加载、图像加载/保存、正负�
 
 打开 **YXNode → 模型下载 → 扫描当前工作流**。使用 ComfyUI「工作流总览 → 问题」的缺失模型检测，需当前前端提供 `app.refreshMissingModels()`。未被官方识别的自定义堆栈不在扫描范围内。
 
-- 支持 diffusion_models、checkpoints、text_encoders、vae、loras、upscale_models、controlnet、clip_vision 等。未确定类型时先手选，插件再核对本地文件。不同类型的同名模型分开处理。
+- 支持 diffusion_models、checkpoints、text_encoders、vae、loras、upscale_models、controlnet、clip_vision 等。未知类型也会立即查找链接，但下载按钮不可用，**全部下载** 会跳过它。选择类型后先核对本地文件，来源类型不匹配时重新查询。
 - 优先用工作流的同名 Hugging Face 文件，再查 ComfyUI-Manager 模型清单；部分类型还会查 CivArchive。只有能匹配的文件提供 HF 镜像链接；没有链接的条目仍会列出。请核对来源，仅下载可信模型。
-- 可单独下载或点 **全部下载** 提交可下载项。只写入该类型已注册的目录，默认首项，有多个时可在对应行选择；保留工作流中的相对子目录。切换工作流不会取消已提交给下载器的任务。
+- 在 **默认目录** 中为每种模型选择 ComfyUI 已注册的下载目录，修改自动保存到插件根目录 `config.json` 的 `model_download_directories`。未设置或原目录失效时使用该类型第一个注册目录。旧的 `lora_download_directory` 不再读取，请在这里重新选择 `loras`。
+- 单行目录选择只覆盖本次下载，不修改默认值。单独下载和 **全部下载** 都保留工作流中的相对子目录；切换工作流不会取消已提交给下载器的任务。
 
 使用前启动 FluxDown，在 **设置 → API 服务** 开启 **aria2 RPC 兼容**。默认 RPC 地址为 `http://127.0.0.1:17800/jsonrpc`，可在启动 ComfyUI 前用环境变量 `FLUXDOWN_RPC` 覆盖。下载完成后面板会刷新节点模型列表和缺失模型检测。
 

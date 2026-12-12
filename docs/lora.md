@@ -8,12 +8,15 @@
 
 | 操作 | 请求 | 返回 |
 |---|---|---|
-| scan | `{items}`，每项带可选工作流链接 `hint`，类型可为空 | `{directories, items}`，各类型的已注册目录和缺失、未分类、无效路径或正在下载的项 |
-| lookup | 模型键和可选 `hint` | `{state, url?, source?}`，工作流 → Manager 清单 → 部分类型的归档匹配 |
+| scan | `{items}`，每项带可选工作流链接 `hint`，类型可为空 | `{directories, defaults, items}`，已注册目录、各类型默认目录和待处理项；空数组只读目录设置 |
+| settings | `{category, root}` | `{directories, defaults}`，保存该类型的默认目录 |
+| lookup | 模型键和可选 `hint`，类型可为空 | `{state, url?, source?, matchedCategory?}`，工作流 → Manager 清单 → 归档匹配 |
 | download | `{items}`，每项附 `url`、可选 `root` | `{items}`，按输入顺序返回任务或错误 |
 | status | `{items}`，每项为模型键 | `{items}`，按输入顺序返回状态和进度 |
 
-只接受同名的 HF 文件并重建镜像地址。`root` 必须属于该类型。带 `.aria2` 旁文件不算完成；下载器失联不重复提交。验证：`python scripts/check.py model`。
+未知类型按文件名查询，Manager 多类型同名时提示选择类型。查到链接不等于选定类型；单项与批量下载均要求明确类型。手选后复查本地文件，匹配类型冲突则重新查找。
+
+只接受同名的 HF 文件并重建镜像地址。`root` 必须属于该类型。逐行指定优先于 `config.json` 的 `model_download_directories`，未配置或失效时回退该类型首项。带 `.aria2` 旁文件不算完成；下载器失联不重复提交。验证：`python scripts/check.py model`。
 
 ## LoRA 提取
 

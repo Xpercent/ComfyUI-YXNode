@@ -87,10 +87,11 @@ def archive_page(path, params=None):
 
 
 def archive_match(category, filename):
-    types = ARCHIVE_TYPES[category]
+    types = ARCHIVE_TYPES.get(category)
     params = {"q": filename, "rating": "all", "kind": "file"}
     for entry in archive_page("/search", params)["data"]["results"]:
-        if entry.get("name") != filename or str(entry.get("type")).upper() not in types:
+        kind = str(entry.get("type")).upper()
+        if entry.get("name") != filename or (types and kind not in types):
             continue
         path = entry.get("url")
         if not isinstance(path, str) or not re.fullmatch(r"/sha256/[a-fA-F0-9]{64}", path):
@@ -98,7 +99,8 @@ def archive_match(category, filename):
         for file in archive_page(path).get("files", []):
             url = mirror(file.get("url"), filename)
             if file.get("filename") == filename and url:
-                return {"state": "ready", "url": url, "source": ARCHIVE + path}
+                matched = next((key for key, kinds in ARCHIVE_TYPES.items() if kind in kinds), None)
+                return {"state": "ready", "url": url, "source": ARCHIVE + path, "matchedCategory": matched}
     return {"state": "not_found"}
 
 
@@ -128,10 +130,17 @@ class Search:
         if url:
             return {"state": "ready", "url": url, "source": "工作流"}
         await self.refresh_catalog()
-        url = self.catalog.get((category, filename))
+        matched = category
+        if category is None:
+            matches = [(key, link) for (key, name), link in self.catalog.items() if name == filename]
+            if len(matches) > 1:
+                return {"state": "ambiguous"}
+            matched, url = matches[0] if matches else (None, None)
+        else:
+            url = self.catalog.get((category, filename))
         if url:
-            return {"state": "ready", "url": url, "source": "ComfyUI-Manager"}
-        if category in ARCHIVE_TYPES:
+            return {"state": "ready", "url": url, "source": "ComfyUI-Manager", "matchedCategory": matched}
+        if category is None or category in ARCHIVE_TYPES:
             result = await asyncio.to_thread(archive_match, category, filename)
             if result["state"] == "ready":
                 return result

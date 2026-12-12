@@ -1,7 +1,12 @@
 """Resolve model references only inside registered ComfyUI model roots."""
 
+import json
 from pathlib import Path
 import re
+import tempfile
+
+CONFIG_PATH = Path(__file__).resolve().parents[1] / "config.json"
+DIRECTORIES_KEY = "model_download_directories"
 
 CATEGORIES = (
     "diffusion_models", "checkpoints", "text_encoders", "vae", "loras", "upscale_models",
@@ -22,6 +27,33 @@ def directories(folder_paths):
         if roots:
             result[category] = list(roots)
     return result
+
+
+def defaults(folders, *, category=None, root=None):
+    try:
+        config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        config = {}
+    if not isinstance(config, dict) or not isinstance(config.get(DIRECTORIES_KEY, {}), dict):
+        raise ValueError(f"config.json 和 {DIRECTORIES_KEY} 必须是 JSON 对象")
+    saved = config.get(DIRECTORIES_KEY, {})
+    selected = {key: saved[key] if saved.get(key) in roots else roots[0] for key, roots in folders.items()}
+    if category is None:
+        return selected
+    if root not in folders[category]:
+        raise ValueError("请选择该类型已注册的目录")
+    selected[category] = root
+    config[DIRECTORIES_KEY] = saved | selected
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG_PATH.parent, delete=False)
+    temp = Path(stream.name)
+    try:
+        with stream:
+            json.dump(config, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        temp.replace(CONFIG_PATH)
+    finally:
+        temp.unlink(missing_ok=True)
+    return selected
 
 
 def reference(value):

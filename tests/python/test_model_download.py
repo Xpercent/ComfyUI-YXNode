@@ -11,7 +11,7 @@ from unittest.mock import patch
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from backend import download, model_routes, model_search
+from backend import download, model_routes, model_search, model_storage
 
 
 CATEGORIES = ("diffusion_models", "checkpoints", "text_encoders", "vae", "loras", "upscale_models")
@@ -26,6 +26,10 @@ class Models(unittest.IsolatedAsyncioTestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
+        self.config = self.base / "config.json"
+        config = patch.object(model_storage, "CONFIG_PATH", self.config)
+        config.start()
+        self.addCleanup(config.stop)
         self.roots = {key: [str(self.base / key)] for key in (*CATEGORIES, "custom_nodes")}
         self.extra = self.base / "extra"
         self.extra.mkdir()
@@ -54,10 +58,34 @@ class Models(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([item.get("category") for item in result["items"]],
                          [*CATEGORIES[:3], "loras", "upscale_models", None, None])
         self.assertEqual(result["items"][0]["hint"], MIRROR)
-        self.assertEqual([item["state"] for item in result["items"][-2:]], ["unclassified", "invalid"])
+        self.assertEqual([item["state"] for item in result["items"][-2:]], ["pending", "invalid"])
         (self.extra / (NAME + ".aria2")).touch()
         result = await self.post("scan", {"items": [rows[3]]})
         self.assertEqual(result["items"][0]["state"], "pending")
+
+    async def test_defaults_persist_per_type_and_apply_when_root_omitted(self):
+        self.config.write_text(json.dumps({"lora_download_directory": "obsolete", "other": 7}), encoding="utf-8")
+        lora = self.base / "extra-lora"
+        self.roots["loras"].append(str(lora))
+        await self.post("settings", {"category": "vae", "root": str(self.extra)})
+        await self.post("settings", {"category": "loras", "root": str(lora)})
+        saved = json.loads(self.config.read_text(encoding="utf-8"))
+        self.assertEqual(saved["other"], 7)
+        scan = await self.post("scan", {"items": []})
+        self.assertEqual(scan["defaults"], saved["model_download_directories"])
+        self.assertEqual(scan["defaults"]["loras"], str(lora))
+        self.assertEqual(scan["defaults"]["vae"], str(self.extra))
+        row = {"category": "vae", "path": NAME, "url": URL}
+        with patch.object(download, "submit", return_value="job") as submit:
+            await self.post("download", {"items": [row]})
+            submit.assert_called_once_with(MIRROR, self.extra / NAME)
+        self.roots["vae"].pop()
+        scan = await self.post("scan", {"items": []})
+        self.assertEqual(scan["defaults"]["vae"], self.roots["vae"][0])
+        self.assertEqual(scan["defaults"]["loras"], str(lora))
+        bad = await self.client.post("/yxnode/models/settings", json={"category": "vae", "root": str(lora)})
+        self.assertEqual(bad.status, 400)
+        self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")), saved)
 
     async def test_download_preserves_paths_and_checks_all_six_destinations(self):
         rows = []
@@ -101,6 +129,24 @@ class Models(unittest.IsolatedAsyncioTestCase):
         html = b'<script src="x"></script><script id="__NEXT_DATA__">{"props":{"pageProps":{"files":[]}}}</script>'
         with patch.object(model_search, "urlopen", return_value=io.BytesIO(html)):
             self.assertEqual(model_search.archive_page("/search"), {"files": []})
+
+    async def test_unclassified_lookup_without_download_permission(self):
+        item = {"category": None, "path": NAME}
+        catalog = {("checkpoints", NAME): MIRROR}
+        with patch.object(model_search, "load_catalog", return_value=catalog), patch.object(download, "submit") as submit:
+            result = await self.post("lookup", item)
+            self.assertEqual(result["url"], MIRROR)
+            denied = await self.post("download", {"items": [{**item, "url": result["url"]}]})
+            self.assertEqual(denied["items"][0]["state"], "error")
+            submit.assert_not_called()
+            catalog["vae", NAME] = HF + NAME
+            self.assertEqual((await self.post("lookup", item))["state"], "ambiguous")
+            self.assertEqual((await self.post("lookup", {**item, "hint": URL}))["source"], "工作流")
+            catalog.clear()
+            pages = [{"data": {"results": [{"name": NAME, "type": "LORA", "url": "/sha256/" + "d" * 64}]}},
+                     {"files": [{"filename": NAME, "url": URL}]}]
+            with patch.object(model_search, "archive_page", side_effect=pages):
+                self.assertEqual((await self.post("lookup", item))["url"], MIRROR)
 
     async def test_workflow_then_category_specific_catalog_then_archive(self):
         data = {"models": [{"filename": NAME, "url": URL, "type": "clip", "save_path": "default"}]}

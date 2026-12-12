@@ -37,19 +37,69 @@ test("switching workflow during the host scan discards the old graph", async () 
     assert.doesNotMatch(state.message, /失败/);
 });
 
-test("manual category rechecks local files before lookup", async () => {
+test("unknown models show links before classification, but neither download action submits them", async () => {
     const app = { refreshMissingModels: async () => ({ confirmedCandidates: [candidate] }) };
     const calls = [];
     let state;
     const downloads = createDownloads({ app, render: value => { state = value; }, fetchApi: async (route, options) => {
         const { items } = JSON.parse(options.body);
-        calls.push([route, items[0].category]);
-        return response({ directories: { vae: ["/vae"] }, items: items[0].category ? [] : [{ path, state: "unclassified" }] });
+        calls.push(route.split("/").at(-1));
+        if (route.endsWith("/lookup")) return response({ state: "ready", url: "link" });
+        return response({ directories: { vae: ["/vae"] }, defaults: { vae: "/vae" },
+            items: items[0].category ? [] : [{ path, state: "pending" }] });
+    } });
+    await downloads.scan();
+    assert.equal(state.items[0].url, "link");
+    await downloads.download([state.items[0]]);
+    await downloads.download();
+    await downloads.classify(state.items[0], "vae");
+    assert.deepEqual(state.items, []);
+    assert.deepEqual(calls, ["scan", "lookup", "scan"]);
+});
+
+test("classification reuses a matching link and follows the newly saved default", async () => {
+    const app = { refreshMissingModels: async () => ({ confirmedCandidates: [candidate] }) };
+    const directories = { vae: ["/v", "/shared"] };
+    let state, submitted, lookups = 0;
+    const downloads = createDownloads({ app, render: value => { state = value; }, fetchApi: async (route, options) => {
+        const { items, category, root } = JSON.parse(options.body);
+        if (route.endsWith("/scan")) return response({ directories, defaults: { vae: "/v" },
+            items: items.map(item => ({ ...item, state: "pending" })) });
+        if (route.endsWith("/lookup")) {
+            lookups++;
+            return response({ state: "ready", url: "typed-link", matchedCategory: "vae" });
+        }
+        if (route.endsWith("/settings")) return response({ directories, defaults: { [category]: root } });
+        submitted = items;
+        return response({ items: [{ state: "complete" }] });
     } });
     await downloads.scan();
     await downloads.classify(state.items[0], "vae");
-    assert.deepEqual(state.items, []);
-    assert.deepEqual(calls, [["/yxnode/models/scan", null], ["/yxnode/models/scan", "vae"]]);
+    await downloads.settings("vae", "/shared");
+    await downloads.download();
+    assert.deepEqual(submitted, [{ category: "vae", path, url: "typed-link", root: "/shared" }]);
+    assert.equal(lookups, 1);
+});
+
+test("late untyped lookup cannot replace a newly selected type's source", async () => {
+    const app = { refreshMissingModels: async () => ({ confirmedCandidates: [candidate] }) };
+    const pending = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    let state;
+    const downloads = createDownloads({ app, render: value => { state = value; }, fetchApi: async (route, options) => {
+        const { items, category } = JSON.parse(options.body);
+        if (route.endsWith("/scan")) return response({ directories: { vae: ["/v"] }, defaults: { vae: "/v" },
+            items: items.map(item => ({ ...item, state: "pending" })) });
+        if (category) return response({ state: "ready", url: "typed" });
+        started.resolve();
+        return pending.promise;
+    } });
+    const scanning = downloads.scan();
+    await started.promise;
+    await downloads.classify(state.items[0], "vae");
+    pending.resolve(response({ state: "ready", url: "stale" }));
+    await scanning;
+    assert.equal(state.items[0].url, "typed");
 });
 
 test("batch tracks identical filenames separately and refreshes Issues after completion", async t => {
@@ -60,11 +110,12 @@ test("batch tracks identical filenames separately and refreshes Issues after com
     const downloads = createDownloads({ app, render: value => { state = value; }, fetchApi: async (route, options) => {
         const { items, category } = JSON.parse(options.body);
         switch (route.split("/").at(-1)) {
-            case "scan": return response({ directories: { vae: ["/v"], loras: ["/l"] },
+            case "scan": return response({ directories: { vae: ["/v", "/shared"], loras: ["/l"] },
+                defaults: { vae: "/shared", loras: "/l" },
                 items: items.map(item => ({ ...item, state: "pending" })) });
             case "lookup": return response({ state: "ready", url: `https://hf-mirror.net/repo/${category}` });
             case "download":
-                assert.deepEqual(items.map(item => [item.category, item.root]), [["vae", "/v"], ["loras", "/l"]]);
+                assert.deepEqual(items.map(item => [item.category, item.root]), [["vae", "/shared"], ["loras", "/l"]]);
                 return response({ items: [{ state: "waiting", gid: "a" }, { state: "waiting", gid: "b" }] });
             case "status": return response({ items: [{ state: "complete" }, { state: "error", error: "failed" }] });
         }

@@ -3,7 +3,7 @@
 | 入口 | 调用方向 | 状态归属 |
 |---|---|---|
 | [包入口](../__init__.py) | [注册表](../registration.py) → [三个节点](nodes.md) → 官方 nodes | 节点实例；禁止导入时预加载模型 |
-| [包入口](../__init__.py) | [模型路由](../backend/model_routes.py) → [搜索](../backend/model_search.py)、[任务](../backend/model_tasks.py)、[目录](../backend/model_storage.py) | 每次注册独立清单缓存和下载任务，目录按行选择 |
+| [包入口](../__init__.py) | [模型路由](../backend/model_routes.py) → [搜索](../backend/model_search.py)、[任务](../backend/model_tasks.py)、[目录](../backend/model_storage.py) | 每次注册独立清单缓存和下载任务，按类型持久化默认目录，单行可临时覆盖 |
 | [侧边栏](../web/js/sidebar.js) | 页面视图 → 宿主缺失检测、匹配、任务控制；请求经宿主 API 发往 /yxnode/models | 侧边栏维护页签和挂载容器，功能页管理各自状态 |
 | [预览](../web/js/load_save_image.js) | 宿主生命周期 → 上传控件 / nodeOutputs | 每个节点的隐藏预览值和待执行帧 |
 

@@ -8,7 +8,8 @@ export function downloadable(item) {
 }
 
 export function createDownloads({ app, fetchApi, render }) {
-    const state = { items: [], directories: {}, scanning: false, message: INITIAL };
+    const state = { items: [], directories: {}, defaults: {}, scanning: false, message: INITIAL,
+        settingsOpen: false, settingsBusy: false, settingsError: "" };
     let workflow = new AbortController();
     let timer;
     let polling = false;
@@ -24,6 +25,30 @@ export function createDownloads({ app, fetchApi, render }) {
             throw new Error(message || `请求失败 (${response.status})`);
         }
         return response.json();
+    }
+
+    async function settings(category, root) {
+        if (state.settingsBusy) return;
+        state.settingsOpen = true;
+        state.settingsBusy = true;
+        state.settingsError = "";
+        render(state);
+        try {
+            const result = category ? await request("settings", { category, root }) : await request("scan", { items: [] });
+            state.directories = result.directories;
+            state.defaults = result.defaults;
+        } catch (error) {
+            state.settingsError = error.message;
+        } finally {
+            state.settingsBusy = false;
+            render(state);
+        }
+    }
+
+    function toggleSettings() {
+        if (!state.settingsOpen) return settings();
+        state.settingsOpen = false;
+        render(state);
     }
 
     function cancel() {
@@ -58,18 +83,18 @@ export function createDownloads({ app, fetchApi, render }) {
         try {
             const candidates = await missingModels(app);
             if (signal.aborted) return;
-            const { directories, items } = await request("scan", { items: candidates }, signal);
+            const { directories, defaults, items } = await request("scan", { items: candidates }, signal);
             if (signal.aborted) return;
             state.directories = directories;
+            state.defaults = defaults;
             state.items = items;
             state.message = items.length ? "" : "当前工作流没有检测到缺失模型。";
-            for (const item of items) item.root ??= directories[item.category]?.[0];
             schedule();
             const queue = items.filter(item => item.state === "pending").values();
             async function worker() {
                 for (const item of queue) {
                     if (signal.aborted) return;
-                    await lookup(item, signal);
+                    if (item.state === "pending") await lookup(item, signal);
                 }
             }
             await Promise.all(Array.from({ length: Math.min(items.length, 3) }, worker));
@@ -86,20 +111,30 @@ export function createDownloads({ app, fetchApi, render }) {
     async function classify(item, category) {
         const { signal } = workflow;
         const candidate = { category, path: item.path, hint: item.hint };
-        item.state = "querying";
+        const row = { ...item, state: "checking", error: "" };
+        // Detach any pending filename-only lookup; it must not overwrite the typed result.
+        state.items[state.items.indexOf(item)] = row;
+        item.state = "checking";
         render(state);
         try {
             const { items } = await request("scan", { items: [candidate] }, signal);
             if (signal.aborted) return;
             if (!items.length || state.items.some(other => other.category === category && other.path === item.path)) {
-                state.items.splice(state.items.indexOf(item), 1);
+                state.items.splice(state.items.indexOf(row), 1);
                 if (!state.items.length) state.message = "当前工作流没有检测到缺失模型。";
             } else {
-                Object.assign(item, { root: state.directories[category][0], error: "" }, items[0]);
-                if (item.state === "pending") await lookup(item, signal);
+                Object.assign(row, items[0]);
+                if (row.state === "pending") {
+                    if (row.url && (!row.matchedCategory || row.matchedCategory === category)) {
+                        row.state = "ready";
+                    } else {
+                        delete row.url;
+                        await lookup(row, signal);
+                    }
+                }
             }
         } catch (error) {
-            if (!signal.aborted) Object.assign(item, { state: "unclassified", error: error.message });
+            if (!signal.aborted) Object.assign(row, { state: "lookup_error", error: error.message });
         }
         if (!signal.aborted) { render(state); schedule(); }
     }
@@ -116,7 +151,7 @@ export function createDownloads({ app, fetchApi, render }) {
     async function update(action, selected) {
         const { signal } = workflow;
         const items = selected.map(({ category, path, root, url }) => action === "status"
-            ? { category, path } : { category, path, root, url });
+            ? { category, path } : { category, path, root: root ?? state.defaults[category], url });
         try {
             const result = await request(action, { items }, signal);
             if (signal.aborted) return;
@@ -144,6 +179,7 @@ export function createDownloads({ app, fetchApi, render }) {
     }
 
     function download(selected = state.items) {
+        if (state.settingsBusy) return;
         const items = selected.filter(downloadable);
         if (!items.length) return;
         for (const item of items) Object.assign(item, { state: "submitting", error: "" });
@@ -151,5 +187,5 @@ export function createDownloads({ app, fetchApi, render }) {
         return update("download", items);
     }
 
-    return { scan, classify, download, reset() { cancel(); render(state); } };
+    return { scan, classify, download, settings, toggleSettings, reset() { cancel(); render(state); } };
 }

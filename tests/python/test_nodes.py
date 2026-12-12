@@ -41,7 +41,7 @@ class Nodes(unittest.TestCase):
         self.assertTrue((ROOT / self.package.WEB_DIRECTORY / "js/sidebar.js").is_file())
         self.assertEqual(set(self.nodes), {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage"})
         self.assertEqual({(r.method, r.path) for r in self.routes},
-                         {("POST", f"/yxnode/models/{action}") for action in ("scan", "lookup", "download", "status")})
+                         {("POST", f"/yxnode/models/{action}") for action in ("scan", "lookup", "download", "status", "settings")})
 
     def test_model_choices_follow_host_and_loader_order(self):
         self.paths.get_filename_list.side_effect = lambda folder: [folder]

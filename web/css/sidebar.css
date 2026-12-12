@@ -150,6 +150,22 @@
     scrollbar-width: thin;
 }
 
+.yxnode-model-settings {
+    display: grid;
+    gap: 8px;
+    margin: 10px 12px 0;
+    max-height: 40%;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+
+.yxnode-model-settings label {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+}
+
+.yxnode-model-settings select,
 .yxnode-model-info select {
     width: 100%;
     min-width: 0;
