@@ -25,10 +25,46 @@ globalThis.Image = class {
     }
 };
 await import(pathToFileURL(join(web, "js/load_save_image.js")));
+await import(pathToFileURL(join(web, "js/join_string_multiple.js")));
 const preview = extensions.get("YXNode.LoadSaveImagePreview");
+const joinStringExtension = extensions.get("YXNode.JoinStringMultiple");
 beforeEach(() => {
     app.nodeOutputs = {};
     imageLoads.length = 0;
+});
+
+test("join string count creates the input sockets and fits the node", () => {
+    class JoinNode {
+        widgets = [{ name: "string_count", value: 3, callback: () => "original" }];
+        inputs = [];
+        size = [200, 400];
+        graph = { change: () => { this.changed = true; } };
+        onNodeCreated() { return "created"; }
+        onConfigure() { return "configured"; }
+        addInput(name, type) { this.inputs.push({ name, type }); }
+        removeInput(index) { this.inputs.splice(index, 1); }
+        computeSize() { return [140, 40 + this.inputs.length * 20]; }
+        setSize(size) { this.size = size; }
+    }
+    joinStringExtension.beforeRegisterNodeDef(JoinNode, {
+        name: "JoinStringMultiple",
+        input: { required: {} },
+    });
+    const node = new JoinNode();
+    assert.equal(node.onNodeCreated(), "created");
+    assert.deepEqual(node.inputs.map((input) => input.name), ["string_1", "string_2", "string_3"]);
+    assert.deepEqual(node.size, [200, 100]);
+
+    node.widgets[0].value = 1;
+    assert.equal(node.widgets[0].callback(1), "original");
+    assert.deepEqual(node.inputs.map((input) => input.name), ["string_1", "string_2"]);
+    assert.deepEqual(node.size, [200, 80]);
+
+    node.widgets[0].value = 4;
+    assert.equal(node.onConfigure({}), "configured");
+    assert.deepEqual(node.inputs.map((input) => input.name), ["string_1", "string_2", "string_3", "string_4"]);
+    assert.deepEqual(node.size, [200, 120]);
+    assert.equal(node.changed, true);
 });
 
 function imageNode() {

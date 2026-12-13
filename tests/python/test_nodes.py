@@ -40,7 +40,10 @@ class Nodes(unittest.TestCase):
             self.assertEqual((node.CATEGORY, node.ESSENTIALS_CATEGORY), ("YXNode", "YXNode"))
             self.assertEqual(len(node.RETURN_NAMES), len(node.RETURN_TYPES))
         self.assertTrue((ROOT / self.package.WEB_DIRECTORY / "js/sidebar.js").is_file())
-        self.assertEqual(set(self.nodes), {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage"})
+        self.assertEqual(
+            set(self.nodes),
+            {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage", "JoinStringMultiple"},
+        )
         self.assertEqual({(r.method, r.path) for r in self.routes},
                          {("POST", f"/yxnode/models/{action}") for action in ("scan", "lookup", "download", "status", "settings")})
 
@@ -95,6 +98,29 @@ class Nodes(unittest.TestCase):
         self.assertEqual(node.encode("clip", "+", "-", True), ("positive", "zeroed"))
         encode.assert_called_once_with("clip", "+")
         zero.assert_called_once_with("positive")
+
+    def test_join_string_multiple_skips_unconnected_ports_in_order(self):
+        node = self.nodes["JoinStringMultiple"]()
+
+        self.assertEqual(
+            node.join_strings(" | ", 3, string_2="second", string_3="third"),
+            ("second | third",),
+        )
+        self.assertEqual(
+            node.join_strings(",", 3, string_1="", string_3="third"),
+            (",third",),
+        )
+
+    def test_join_string_multiple_declares_only_its_widgets(self):
+        fields = self.nodes["JoinStringMultiple"].INPUT_TYPES()
+
+        self.assertEqual(list(fields), ["required"])
+        self.assertEqual(list(fields["required"]), ["delimiter", "string_count"])
+        self.assertEqual(fields["required"]["delimiter"][1]["default"], ", ")
+        self.assertEqual(
+            fields["required"]["string_count"][1],
+            {"default": 2, "min": 2, "max": 20, "step": 1},
+        )
 
     def test_connected_image_saves_under_the_actual_host_filename(self):
         ui = {"images": [{"subfolder": "batch", "filename": "prefix_00017_.png"}]}

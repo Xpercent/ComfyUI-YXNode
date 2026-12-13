@@ -49,6 +49,7 @@ def integration():
         "UNetCheckpointMixedLoader": ["MODEL", "CLIP", "VAE"],
         "CLIPTextEncodePositiveNegative": ["CONDITIONING", "CONDITIONING"],
         "LoadSaveImage": ["IMAGE", "STRING"],
+        "JoinStringMultiple": ["STRING"],
     }.items():
         with urlopen(f"{base}/object_info/{name}", timeout=10) as response:
             info = json.load(response).get(name, {})

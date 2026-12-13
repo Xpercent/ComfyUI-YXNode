@@ -2,6 +2,7 @@
 
 - 本机官方实现参考 `D:\AI\ComfyUI-aki-v3.2\ComfyUI\nodes.py`。这是核对路径，不是安装目标；实际使用前确认宿主版本。
 - 插件入口 [__init__.py](../__init__.py) 导出 NODE_CLASS_MAPPINGS、NODE_DISPLAY_NAME_MAPPINGS、WEB_DIRECTORY，并向 PromptServer.instance.routes 注册路由。不要在普通算法模块执行注册。
+- 未在 INPUT_TYPES 声明的输入不参与 validate_inputs 校验，但 get_input_data 仍会解析其连线并以关键字参数传给节点函数；前端 configure 把这类端口当作动态输入保留。动态端口由 JS 增删即可，不要靠声明全部可选输入占位，否则宿主按全部端口计算初始尺寸。
 - CATEGORY 和 ESSENTIALS_CATEGORY 都设为 YXNode；后者影响前端「COMFY 节点」分组。不要修改宿主或伪装成内置节点。
 - 核对模型选择时看 CLIPLoader.INPUT_TYPES、VAELoader.vae_list、folder_paths.get_filename_list；不要硬编码模型类型。图像路径取 SaveImage.save_images 返回的 ui.images。
 - 缺失模型核对前端 [v1.57.6 的 app.refreshMissingModels](https://github.com/Comfy-Org/ComfyUI_frontend/blob/v1.57.6/src/scripts/app.ts) 与 [问题面板检测流程](https://github.com/Comfy-Org/ComfyUI_frontend/blob/v1.57.6/src/platform/missingModel/missingModelPipeline.ts)。`confirmedCandidates` 包含无链接条目；`missingModels` 只含同时有 URL 和目录的项。后续异步验证的远程控件可能不在本次返回中。不要用节点名或任意字符串后缀代替宿主检测。
