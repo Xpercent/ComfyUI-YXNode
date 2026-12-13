@@ -63,6 +63,27 @@ class Models(unittest.IsolatedAsyncioTestCase):
         result = await self.post("scan", {"items": [rows[3]]})
         self.assertEqual(result["items"][0]["state"], "pending")
 
+    async def test_manager_extensionless_lora_is_filtered_and_resolved(self):
+        path = "art/ink"
+        installed = Path(self.roots["loras"][0]) / "art" / "ink.pt"
+        installed.parent.mkdir(parents=True)
+        installed.touch()
+        item = {"category": "loras", "path": path, "managerName": True}
+        self.assertEqual((await self.post("scan", {"items": [item]}))["items"], [])
+
+        installed.unlink()
+        scan = await self.post("scan", {"items": [item]})
+        self.assertEqual(scan["items"], [{**item, "hint": None, "state": "pending"}])
+        filename = "ink.safetensors"
+        url = model_search.mirror(HF + filename, filename)
+        with patch.object(model_search, "load_catalog", return_value={("loras", filename): url}):
+            lookup = await self.post("lookup", item)
+        self.assertEqual((lookup["path"], lookup["url"], lookup["matchedCategory"]),
+                         ("art/" + filename, url, "loras"))
+        with patch.object(download, "submit", return_value="manager-gid") as submit:
+            await self.post("download", {"items": [{"category": "loras", **lookup}]})
+        self.assertEqual(submit.call_args.args[1], Path(self.roots["loras"][0]) / "art" / filename)
+
     async def test_defaults_persist_per_type_and_apply_when_root_omitted(self):
         self.config.write_text(json.dumps({"lora_download_directory": "obsolete", "other": 7}), encoding="utf-8")
         lora = self.base / "extra-lora"
@@ -129,6 +150,15 @@ class Models(unittest.IsolatedAsyncioTestCase):
         html = b'<script src="x"></script><script id="__NEXT_DATA__">{"props":{"pageProps":{"files":[]}}}</script>'
         with patch.object(model_search, "urlopen", return_value=io.BytesIO(html)):
             self.assertEqual(model_search.archive_page("/search"), {"files": []})
+
+    def test_archive_lookup_matches_extensionless_lora_name(self):
+        path = "/sha256/" + "d" * 64
+        pages = [{"data": {"results": [{"name": "ink", "type": "LORA", "url": path}]}},
+                 {"files": [{"filename": "ink.safetensors", "url": HF + "ink.safetensors"}]}]
+        with patch.object(model_search, "archive_page", side_effect=pages):
+            result = model_search.archive_match_lora_name("ink")
+        self.assertEqual(result["filename"], "ink.safetensors")
+        self.assertEqual(result["url"], model_search.mirror(HF + "ink.safetensors", "ink.safetensors"))
 
     async def test_unclassified_lookup_without_download_permission(self):
         item = {"category": None, "path": NAME}

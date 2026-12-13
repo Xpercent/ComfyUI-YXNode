@@ -2,7 +2,8 @@
 
 ## 模型下载
 
-[扫描](../web/js/models/scan.js) 使用宿主已确认的缺失项，目录优先用官方分类，缺失时按明确的输入字段补全或手选。手选后再次核对本地文件。[下载控制](../web/js/models/download.js) 在切图或卸载时终止旧请求与轮询；[视图](../web/js/models/view.js) 仅向已匹配的条目提供下载按钮。
+[扫描](../web/js/models/scan.js) 使用宿主已确认的缺失项，并补扫启用的 Lora Manager 行。Manager 不带后缀的名称按本地文件或唯一来源清单解析；有多个后缀候选时不自动选择。目录优先用官方分类，缺失时按明确的输入字段补全或手选。手选后再次核对本地文件。[下载控制](../web/js/models/download.js) 在切图或卸载时终止旧请求与轮询；[视图](../web/js/models/view.js) 仅向已匹配的条目提供下载按钮。
+
 
 [模型路由](../backend/model_routes.py) 统一 POST `/yxnode/models/`，模型键为 `{category, path}`。`category` 是 ComfyUI 模型类型，`path` 是含后缀的相对路径。
 

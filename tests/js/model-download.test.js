@@ -4,6 +4,7 @@ import { missingModels } from "../../web/js/models/scan.js";
 import { createDownloads } from "../../web/js/models/download.js";
 
 const path = "art/ink.safetensors";
+const MANAGER = "Lora Loader (LoraManager)";
 const candidate = { name: "art\\ink.safetensors", isMissing: true, nodeType: "Unknown", widgetName: "file" };
 const response = data => ({ ok: true, json: async () => data });
 
@@ -22,6 +23,50 @@ test("Issues candidates without URLs survive; node names and arbitrary strings d
         ["vae", path], ["text_encoders", path], ["clip_vision", path], [null, path],
     ]);
 });
+
+test("Manager LoRAs supplement host candidates", async () => {
+    const rootGraph = { nodes: [
+        { type: MANAGER, widgets: [{ name: "loras", value: [
+            { name: "art\\ink", active: true }, { name: "art/ink", active: true },
+            { name: "missing", active: true }, { name: "disabled", active: false },
+        ] }] },
+        { type: "unused", mode: 2 },
+    ], subgraphs: new Map([["unused", { nodes: [
+        { type: MANAGER, widgets: [{ name: "loras", value: [{ name: "bypassed", active: true }] }] },
+    ] }]]) };
+    const result = await missingModels({ rootGraph,
+        refreshMissingModels: async () => ({ confirmedCandidates: [
+            { name: "art/ink.safetensors", directory: "loras", isMissing: true },
+        ] }) });
+    assert.deepEqual(result.map(({ path, category, managerName }) => [path, category, managerName]), [
+        ["art/ink.safetensors", "loras", undefined], ["missing", "loras", true],
+    ]);
+});
+
+test("Manager downloads use the resolved filename", async () => {
+    const rootGraph = { nodes: [{ type: MANAGER, widgets: [{ name: "loras", value: [
+        { name: "art/ink", active: true },
+    ] }] }] };
+    let state, submitted;
+    const downloads = createDownloads({ app: { rootGraph, refreshMissingModels: async () => ({ confirmedCandidates: [] }) },
+        render: value => { state = value; }, fetchApi: async (route, options) => {
+            const data = JSON.parse(options.body);
+            if (route.endsWith("/scan")) return response({ directories: { loras: ["/loras"] },
+                defaults: { loras: "/loras" }, items: data.items.map(item => ({ ...item, state: "pending" })) });
+            if (route.endsWith("/lookup")) {
+                assert.equal(data.managerName, true);
+                return response({ state: "ready", url: "link", path: "art/ink.safetensors" });
+            }
+            submitted = data.items;
+            return response({ items: [{ state: "waiting", gid: "job" }] });
+        } });
+    await downloads.scan();
+    assert.equal(state.items[0].path, "art/ink.safetensors");
+    await downloads.download();
+    assert.deepEqual(submitted, [{ category: "loras", path: "art/ink.safetensors", root: "/loras", url: "link" }]);
+    downloads.reset();
+});
+
 
 test("switching workflow during the host scan discards the old graph", async () => {
     const old = Promise.withResolvers();

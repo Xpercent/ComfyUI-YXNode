@@ -65,8 +65,9 @@ export function createDownloads({ app, fetchApi, render }) {
         item.state = "querying";
         render(state);
         try {
-            const { path, category, hint } = item;
-            const result = await request("lookup", { path, category, hint }, signal);
+            const { path, category, hint, managerName } = item;
+            const result = await request("lookup", { path, category, hint, managerName }, signal);
+
             if (!signal.aborted) Object.assign(item, result);
         } catch (error) {
             if (!signal.aborted) Object.assign(item, { state: "lookup_error", error: error.message });

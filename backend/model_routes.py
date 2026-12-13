@@ -1,11 +1,14 @@
 """Model download endpoints for ComfyUI's confirmed missing candidates."""
 
 import asyncio
+from pathlib import Path
 
 from aiohttp import web
 
 from .model_search import Search, mirror
-from .model_storage import defaults, directories, installed, reference
+from .model_storage import (
+    EXTENSIONS, defaults, directories, installed, installed_lora_name, reference,
+)
 from .model_tasks import Downloads, ERRORS
 
 
@@ -26,11 +29,11 @@ async def items(request):
     return values
 
 
-def model_key(item, folders):
+def model_key(item, folders, *, allow_extensionless=False):
     category = item.get("category")
     if not isinstance(category, str) or category not in folders:
         raise ValueError("请选择已注册的模型类型")
-    return category, reference(item.get("path"))
+    return category, reference(item.get("path"), allow_extensionless=allow_extensionless)
 
 
 def register_routes(routes):
@@ -63,37 +66,49 @@ def register_routes(routes):
         missing = {}
         invalid = []
         for item in await items(request):
-            try:
-                path = reference(item.get("path"))
-            except ValueError as error:
-                invalid.append({"path": str(item.get("path")), "state": "invalid", "error": str(error)})
-                continue
             category = item.get("category")
             if not isinstance(category, str) or category not in folders:
                 category = None
+            manager_name = item.get("managerName") is True and category == "loras"
+            try:
+                path = reference(item.get("path"), allow_extensionless=manager_name)
+            except ValueError as error:
+                invalid.append({"path": str(item.get("path")), "state": "invalid", "error": str(error)})
+                continue
             key = category, path
             task = downloads.active(key)
-            if category and not task and installed(folders[category], path):
-                continue
+            if category and not task:
+                has_extension = Path(path).suffix.lower() in EXTENSIONS
+                present = installed_lora_name(folders[category], path) if manager_name and not has_extension else \
+                    installed(folders[category], path)
+                if present:
+                    continue
             hint = mirror(item.get("hint"), path.rsplit("/", 1)[-1])
             if key not in missing or hint:
                 missing[key] = {"category": category, "path": path, "hint": hint,
-                                "state": "pending", **(task or {})}
+                                "state": "pending", **({"managerName": True} if manager_name else {}), **(task or {})}
         return web.json_response({"directories": folders, "defaults": await preferences(folders),
                                   "items": [*missing.values(), *invalid]})
 
     @routes.post("/yxnode/models/lookup")
     async def lookup(request):
         item = await body(request)
+        manager_name = item.get("managerName") is True and item.get("category") == "loras"
         try:
             if item.get("category") is None:
                 category, path = None, reference(item.get("path"))
             else:
-                category, path = model_key(item, directories(folder_paths))
+                category, path = model_key(item, directories(folder_paths), allow_extensionless=manager_name)
         except ValueError as error:
             return web.json_response({"error": str(error)}, status=400)
         try:
-            result = await search.lookup(category, path.rsplit("/", 1)[-1], item.get("hint"))
+            if manager_name and Path(path).suffix.lower() not in EXTENSIONS:
+                result = await search.lookup_lora_name(path)
+                if result.get("filename"):
+                    parent = path.rpartition("/")[0]
+                    result["path"] = f"{parent}/{result['filename']}" if parent else result["filename"]
+            else:
+                result = await search.lookup(category, path.rsplit("/", 1)[-1], item.get("hint"))
             return web.json_response(result)
         except ERRORS as error:
             return web.json_response({"error": f"查询模型来源失败：{error}"}, status=502)

@@ -56,7 +56,10 @@ def defaults(folders, *, category=None, root=None):
     return selected
 
 
-def reference(value):
+LORA_EXTENSIONS = (".safetensors", ".ckpt", ".pt", ".bin")
+
+
+def reference(value, *, allow_extensionless=False):
     if not isinstance(value, str):
         raise ValueError("模型路径必须是字符串")
     path = value.replace("\\", "/")
@@ -65,7 +68,7 @@ def reference(value):
            or re.fullmatch(r"(?i:con|prn|aux|nul|(?:com|lpt)[1-9¹²³])", part.split(".")[0].rstrip())
            for part in parts):
         raise ValueError("模型路径必须是目录内的相对路径")
-    if Path(parts[-1]).suffix.lower() not in EXTENSIONS:
+    if not allow_extensionless and Path(parts[-1]).suffix.lower() not in EXTENSIONS:
         raise ValueError("不支持的模型文件扩展名")
     return path
 
@@ -83,3 +86,8 @@ def installed(roots, path):
         if file.is_file() and not Path(f"{file}.aria2").exists():
             return True
     return False
+
+
+def installed_lora_name(roots, name):
+    return any(installed(roots, name + extension) for extension in LORA_EXTENSIONS)
+

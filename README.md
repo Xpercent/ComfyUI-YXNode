@@ -50,7 +50,7 @@ ComfyUI 自定义节点包，提供模型加载、图像加载/保存、多字�
 
 ### 模型下载
 
-打开 **YXNode → 模型下载 → 扫描当前工作流**。使用 ComfyUI「工作流总览 → 问题」的缺失模型检测，需当前前端提供 `app.refreshMissingModels()`。未被官方识别的自定义堆栈不在扫描范围内。
+打开 **YXNode → 模型下载 → 扫描当前工作流**。使用 ComfyUI「工作流总览 → 问题」的缺失模型检测，需当前前端提供 `app.refreshMissingModels()`；另补扫已启用的 Lora Manager 条目。其他未被官方识别的自定义堆栈不在扫描范围内。
 
 - 支持 diffusion_models、checkpoints、text_encoders、vae、loras、upscale_models、controlnet、clip_vision 等。未知类型也会立即查找链接，但下载按钮不可用，**全部下载** 会跳过它。选择类型后先核对本地文件，来源类型不匹配时重新查询。
 - 优先用工作流的同名 Hugging Face 文件，再查 ComfyUI-Manager 模型清单；部分类型还会查 CivArchive。只有能匹配的文件提供 HF 镜像链接；没有链接的条目仍会列出。请核对来源，仅下载可信模型。

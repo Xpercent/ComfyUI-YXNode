@@ -8,6 +8,8 @@ from html.parser import HTMLParser
 from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
+from .model_storage import LORA_EXTENSIONS
+
 ARCHIVE = "https://civitaiarchive.com"
 
 CATALOG = "https://raw.githubusercontent.com/Comfy-Org/ComfyUI-Manager/main/model-list.json"
@@ -86,6 +88,41 @@ def archive_page(path, params=None):
     return json.loads("".join(parser.parts))["props"]["pageProps"]
 
 
+def lora_stem(filename):
+    filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
+    lowered = filename.lower()
+    for extension in LORA_EXTENSIONS:
+        if lowered.endswith(extension):
+            return filename[:-len(extension)]
+    return filename
+
+
+def archive_match_lora_name(name):
+    wanted = name.casefold()
+    params = {"q": name, "rating": "all", "kind": "file"}
+    matches = {}
+    for entry in archive_page("/search", params)["data"]["results"]:
+        if str(entry.get("type")).upper() not in ARCHIVE_TYPES["loras"]:
+            continue
+        path = entry.get("url")
+        if not isinstance(path, str) or not re.fullmatch(r"/sha256/[a-fA-F0-9]{64}", path):
+            continue
+        for file in archive_page(path).get("files", []):
+            filename = file.get("filename")
+            if not isinstance(filename, str) or not filename.lower().endswith(LORA_EXTENSIONS) \
+                    or lora_stem(filename).casefold() != wanted:
+                continue
+            url = mirror(file.get("url"), filename)
+            if url:
+                matches[filename] = (url, path)
+                if len(matches) > 1:
+                    return {"state": "ambiguous"}
+    if matches:
+        filename, (url, path) = next(iter(matches.items()))
+        return {"state": "ready", "filename": filename, "url": url,
+                "source": ARCHIVE + path, "matchedCategory": "loras"}
+    return {"state": "not_found"}
+
 def archive_match(category, filename):
     types = ARCHIVE_TYPES.get(category)
     params = {"q": filename, "rating": "all", "kind": "file"}
@@ -147,3 +184,25 @@ class Search:
         if self.catalog_error:
             raise ValueError(self.catalog_error)
         return {"state": "not_found"}
+
+    async def lookup_lora_name(self, name):
+        await self.refresh_catalog()
+        wanted = lora_stem(name).casefold()
+        matches = {
+            filename: url for (category, filename), url in self.catalog.items()
+            if category == "loras" and isinstance(url, str) and filename.lower().endswith(LORA_EXTENSIONS)
+            and lora_stem(filename).casefold() == wanted
+        }
+        if len(matches) > 1:
+            return {"state": "ambiguous"}
+        if matches:
+            filename, url = next(iter(matches.items()))
+            return {"state": "ready", "filename": filename, "url": url,
+                    "source": "ComfyUI-Manager", "matchedCategory": "loras"}
+        result = await asyncio.to_thread(archive_match_lora_name, name.rsplit("/", 1)[-1])
+        if result["state"] != "not_found":
+            return result
+        if self.catalog_error:
+            raise ValueError(self.catalog_error)
+        return result
+
