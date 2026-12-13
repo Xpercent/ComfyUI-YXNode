@@ -1,6 +1,7 @@
 """Exercise the real plugin entry and nodes against only the host API they call."""
 
 import importlib.util
+import math
 import os
 from pathlib import Path
 import sys
@@ -95,24 +96,59 @@ class Nodes(unittest.TestCase):
         encode.assert_called_once_with("clip", "+")
         zero.assert_called_once_with("positive")
 
-    def test_image_source_and_real_saved_name(self):
+    def test_connected_image_saves_under_the_actual_host_filename(self):
         ui = {"images": [{"subfolder": "batch", "filename": "prefix_00017_.png"}]}
         self.paths.get_output_directory.return_value = "out"
         save = self.host.SaveImage.return_value.save_images
         save.return_value = {"ui": ui}
         load = self.host.LoadImage.return_value.load_image
-        load.return_value = ("uploaded", "mask")
         node = self.nodes["LoadSaveImage"]()
-        for image in ("connected", None):
-            result = node.load_save_image("prefix", "in.png", image, {"a": 1}, {"b": 2})
-            expected = image or "uploaded"
-            self.assertEqual(result, {
-                "ui": ui, "result": (expected, os.path.join("out", "batch", "prefix_00017_.png")),
-            })
-            save.assert_called_with(expected, "prefix", prompt={"a": 1}, extra_pnginfo={"b": 2})
-            if image is not None:
-                load.assert_not_called()
-        load.assert_called_once_with("in.png")
+
+        result = node.load_save_image("prefix", "in.png", "connected", {"a": 1}, {"b": 2})
+
+        self.assertEqual(result, {
+            "ui": ui,
+            "result": ("connected", os.path.join("out", "batch", "prefix_00017_.png")),
+        })
+        save.assert_called_once_with("connected", "prefix", prompt={"a": 1}, extra_pnginfo={"b": 2})
+        load.assert_not_called()
+
+    def test_unconnected_uploaded_image_is_loaded_without_saving_again(self):
+        self.paths.get_annotated_filepath.return_value = "/input/in.png"
+        load = self.host.LoadImage.return_value.load_image
+        load.return_value = ("uploaded", "mask")
+        save = self.host.SaveImage.return_value.save_images
+        node = self.nodes["LoadSaveImage"]()
+
+        result = node.load_save_image("prefix", "subfolder/in.png")
+
+        self.assertEqual(result, {
+            "ui": {"images": [{
+                "filename": "in.png", "subfolder": "subfolder", "type": "input",
+            }]},
+            "result": ("uploaded", "/input/in.png"),
+        })
+        load.assert_called_once_with("subfolder/in.png")
+        save.assert_not_called()
+
+    def test_connected_image_ignores_stale_upload_validation(self):
+        self.host.LoadImage.VALIDATE_INPUTS.return_value = "missing image"
+        node = self.nodes["LoadSaveImage"]
+
+        self.assertTrue(node.VALIDATE_INPUTS("missing.png", {"image": "IMAGE"}))
+        self.host.LoadImage.VALIDATE_INPUTS.assert_not_called()
+
+    def test_image_change_detection_matches_source_and_save_behavior(self):
+        node = self.nodes["LoadSaveImage"]
+
+        self.assertTrue(math.isnan(node.IS_CHANGED(image="connected")))
+        self.assertTrue(math.isnan(node.IS_CHANGED(input_types={"image": "IMAGE"})))
+        self.host.LoadImage.IS_CHANGED.assert_not_called()
+
+        self.host.LoadImage.IS_CHANGED.return_value = "content-digest"
+        self.assertEqual(node.IS_CHANGED(load_image="subfolder/in.png"), "content-digest")
+        self.host.LoadImage.IS_CHANGED.assert_called_once_with("subfolder/in.png")
+        self.assertIsNone(node.IS_CHANGED())
 
     def test_no_image_blocks_branch_without_saving(self):
         node = self.nodes["LoadSaveImage"]()

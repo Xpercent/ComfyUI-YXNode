@@ -1,17 +1,49 @@
 import { app } from "../../../scripts/app.js";
+import { api } from "../../../scripts/api.js";
 
-const restoringPreviews = new WeakMap();
+const pendingPreviews = new WeakMap();
 
-function cancelRestore(node) {
-    const pending = restoringPreviews.get(node);
-    if (!pending) return;
-    node.isLoading = pending.wasLoading;
-    restoringPreviews.delete(node);
+function clearPreview(node) {
+    pendingPreviews.delete(node);
+    node.imgs = undefined;
+    node.imageIndex = null;
+    node.setDirtyCanvas?.(true, true);
 }
 
-function nodeOutputKey(node) {
-    const { graph, id } = node;
-    return graph.isRootGraph ? String(id) : `${graph.id}:${id}`;
+function loadPreview(node, saved) {
+    if (!saved?.filename) return;
+
+    clearPreview(node);
+    const types = saved.type ? [saved.type] : ["input", "output", "temp"];
+    let index = 0;
+    const image = new Image();
+    const pending = { image };
+    pendingPreviews.set(node, pending);
+
+    const tryNext = () => {
+        if (pendingPreviews.get(node) !== pending) return;
+        if (index === types.length) {
+            clearPreview(node);
+            return;
+        }
+        const query = new URLSearchParams({
+            filename: saved.filename,
+            subfolder: saved.subfolder || "",
+            type: types[index++],
+            rand: String(Date.now()),
+        });
+        image.src = api.apiURL(`/view?${query.toString()}`);
+    };
+
+    image.onload = () => {
+        if (pendingPreviews.get(node) !== pending) return;
+        pendingPreviews.delete(node);
+        node.imgs = [image];
+        node.imageIndex = null;
+        node.setDirtyCanvas?.(true, true);
+    };
+    image.onerror = tryNext;
+    tryNext();
 }
 
 app.registerExtension({
@@ -52,7 +84,7 @@ app.registerExtension({
             const node = this;
             file.callback = function () {
                 preview.value = "";
-                cancelRestore(node);
+                clearPreview(node);
                 return originalCallback?.apply(this, arguments);
             };
 
@@ -63,39 +95,26 @@ app.registerExtension({
         nodeType.prototype.onExecuted = function (message) {
             const result = originalExecuted?.apply(this, arguments);
             const saved = message?.images?.[0];
-            if (saved && this.__yxSavedPreviewWidget) {
-                this.__yxSavedPreviewWidget.value = JSON.stringify(saved);
-                cancelRestore(this);
+            const preview = this.__yxSavedPreviewWidget;
+            if (preview) {
+                preview.value = saved?.filename ? JSON.stringify(saved) : "";
+                if (saved?.filename) loadPreview(this, saved);
+                else clearPreview(this);
             }
             return result;
         };
 
         const originalConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
-            cancelRestore(this);
             const result = originalConfigure?.apply(this, arguments);
-            const preview = this.__yxSavedPreviewWidget;
-            if (!preview?.value) return result;
-            const serialized = preview.value;
-
             let saved;
             try {
-                saved = JSON.parse(serialized);
+                saved = JSON.parse(this.__yxSavedPreviewWidget?.value || "null");
             } catch {
-                return result;
+                saved = null;
             }
-            if (!saved?.filename) return result;
-
-            const pending = { wasLoading: this.isLoading };
-            this.isLoading = true;
-            restoringPreviews.set(this, pending);
-            requestAnimationFrame(() => {
-                if (restoringPreviews.get(this) !== pending) return;
-                cancelRestore(this);
-                if (!this.graph || preview.value !== serialized) return;
-                app.nodeOutputs[nodeOutputKey(this)] = { images: [saved] };
-                this.graph.setDirtyCanvas(true, true);
-            });
+            if (saved?.filename) loadPreview(this, saved);
+            else clearPreview(this);
             return result;
         };
     },

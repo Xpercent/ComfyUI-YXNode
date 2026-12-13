@@ -13,23 +13,28 @@ cpSync(new URL("../../web/", import.meta.url), web, { recursive: true });
 writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
 mkdirSync(join(root, "scripts"));
 writeFileSync(join(root, "scripts/app.js"), "export const app = globalThis.testApp;");
-writeFileSync(join(root, "scripts/api.js"), "export const api = {};");
+writeFileSync(join(root, "scripts/api.js"), "export const api = globalThis.testApi;");
 const extensions = new Map();
+const imageLoads = [];
 const app = globalThis.testApp = { registerExtension: ext => extensions.set(ext.name, ext) };
+globalThis.testApi = { apiURL: path => `https://comfy.test${path}` };
+globalThis.Image = class {
+    set src(url) {
+        this.url = url;
+        imageLoads.push(this);
+    }
+};
 await import(pathToFileURL(join(web, "js/load_save_image.js")));
 const preview = extensions.get("YXNode.LoadSaveImagePreview");
-const frames = [];
-globalThis.requestAnimationFrame = callback => frames.push(callback);
 beforeEach(() => {
     app.nodeOutputs = {};
-    frames.length = 0;
+    imageLoads.length = 0;
 });
 
 function imageNode() {
     class ImageNode {
         widgets = [{ name: "load_image", value: "file.png" }, { name: "upload" }];
         id = 42;
-        isLoading = false;
         graph = { isRootGraph: true, setDirtyCanvas: () => { this.dirty = true; } };
         onNodeCreated() { return "created"; }
         onExecuted(message) { return message.images[0].filename; }
@@ -55,33 +60,57 @@ test("a connected image suppresses stale upload validation", () => {
     assert.equal(file.serializeValue({ inputs, resolveInput: () => null }), "file.png");
 });
 
-test("restore only the last configured preview under the correct graph key", () => {
-    for (const key of ["42", "inner:42"]) {
-        const node = imageNode();
-        if (key.includes(":")) Object.assign(node.graph, { id: "inner", isRootGraph: false });
-        node.onConfigure("old.png");
-        node.onConfigure("new.png");
-        frames.shift()();
-        assert.equal(node.isLoading, true);
-        frames.shift()();
-        assert.equal(node.isLoading, false);
-        assert.equal(node.dirty, true);
-        assert.deepEqual(app.nodeOutputs[key], { images: [{ filename: "new.png" }] });
-    }
+test("restore previews locally for nodes that share an id", () => {
+    const original = imageNode();
+    original.onConfigure("original.png");
+    const copy = imageNode();
+    copy.graph = original.graph;
+    copy.onConfigure("copy.png");
+
+    const [originalImage, copyImage] = imageLoads;
+    originalImage.onload();
+    copyImage.onload();
+
+    assert.deepEqual(original.imgs, [originalImage]);
+    assert.deepEqual(copy.imgs, [copyImage]);
+    assert.equal(originalImage.url.includes("filename=original.png"), true);
+    assert.equal(copyImage.url.includes("filename=copy.png"), true);
+    assert.deepEqual(app.nodeOutputs, {});
 });
 
-test("an upload or a new result cancels a pending preview", () => {
+test("reconfiguration replaces an in-flight preview", () => {
     const node = imageNode();
     node.onConfigure("old.png");
-    node.widgets[0].callback();
-    frames.shift()();
-    assert.equal(node.__yxSavedPreviewWidget.value, "");
+    const stalePreview = imageLoads.at(-1);
+    node.onConfigure("new.png");
+    const newPreview = imageLoads.at(-1);
+
+    stalePreview.onload();
+    newPreview.onload();
+
+    assert.equal(JSON.parse(node.__yxSavedPreviewWidget.value).filename, "new.png");
+    assert.deepEqual(node.imgs, [newPreview]);
+});
+
+test("uploads and new results invalidate stale preview loads", () => {
+    const node = imageNode();
     node.onConfigure("old.png");
-    assert.equal(node.onExecuted({ images: [{ filename: "fresh.png" }] }), "fresh.png");
-    frames.shift()();
+    const uploadedPreview = imageLoads.at(-1);
+    node.widgets[0].callback();
+    uploadedPreview.onload();
+    assert.equal(node.__yxSavedPreviewWidget.value, "");
+    assert.equal(node.imgs, undefined);
+
+    node.onConfigure("old.png");
+    const stalePreview = imageLoads.at(-1);
+    assert.equal(node.onExecuted({ images: [{ filename: "fresh.png", type: "output" }] }), "fresh.png");
+    const freshPreview = imageLoads.at(-1);
+    stalePreview.onload();
+    freshPreview.onload();
+
     assert.equal(JSON.parse(node.__yxSavedPreviewWidget.value).filename, "fresh.png");
+    assert.deepEqual(node.imgs, [freshPreview]);
     assert.deepEqual(app.nodeOutputs, {});
-    assert.equal(node.isLoading, false);
 });
 
 test("sidebar loads from the host extension URL and opens its installed stylesheet", async () => {
