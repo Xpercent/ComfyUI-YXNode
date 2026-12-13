@@ -42,7 +42,8 @@ class Nodes(unittest.TestCase):
         self.assertTrue((ROOT / self.package.WEB_DIRECTORY / "js/sidebar.js").is_file())
         self.assertEqual(
             set(self.nodes),
-            {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage", "JoinStringMultiple"},
+            {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage", "JoinStringMultiple",
+             "StringRegexExtract"},
         )
         self.assertEqual({(r.method, r.path) for r in self.routes},
                          {("POST", f"/yxnode/models/{action}") for action in ("scan", "lookup", "download", "status", "settings")})
@@ -121,6 +122,18 @@ class Nodes(unittest.TestCase):
             fields["required"]["string_count"][1],
             {"default": 2, "min": 2, "max": 20, "step": 1},
         )
+
+    def test_regex_extract_returns_every_match_on_its_own_line(self):
+        node = self.nodes["StringRegexExtract"]()
+        fields = node.INPUT_TYPES()["required"]
+
+        self.assertEqual(list(fields), ["string", "regex"])
+        self.assertTrue(fields["string"][1]["forceInput"])
+        self.assertEqual(node.extract("a1 b22 c333", r"\d+"), ("1\n22\n333",))
+        self.assertEqual(node.extract("id=12 id=7", r"id=(\d+)"), ("12\n7",))
+        self.assertEqual(node.extract("ab", r"(a)(b)"), ("ab",))
+        self.assertEqual(node.extract("ABC", r"(?i)abc"), ("ABC",))
+        self.assertEqual(node.extract("abc", r"\d"), ("",))
 
     def test_connected_image_saves_under_the_actual_host_filename(self):
         ui = {"images": [{"subfolder": "batch", "filename": "prefix_00017_.png"}]}
