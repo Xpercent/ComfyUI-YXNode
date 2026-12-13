@@ -43,7 +43,7 @@ class Nodes(unittest.TestCase):
         self.assertEqual(
             set(self.nodes),
             {"UNetCheckpointMixedLoader", "CLIPTextEncodePositiveNegative", "LoadSaveImage", "JoinStringMultiple",
-             "StringRegexExtract"},
+             "StringRegexExtract", "StringMarkdownNote"},
         )
         self.assertEqual({(r.method, r.path) for r in self.routes},
                          {("POST", f"/yxnode/models/{action}") for action in ("scan", "lookup", "download", "status", "settings")})
@@ -134,6 +134,15 @@ class Nodes(unittest.TestCase):
         self.assertEqual(node.extract("ab", r"(a)(b)"), ("ab",))
         self.assertEqual(node.extract("ABC", r"(?i)abc"), ("ABC",))
         self.assertEqual(node.extract("abc", r"\d"), ("",))
+
+    def test_markdown_note_returns_its_text_for_display(self):
+        node = self.nodes["StringMarkdownNote"]
+
+        self.assertEqual(list(node.INPUT_TYPES()["optional"]), ["string"])
+        self.assertTrue(node.OUTPUT_NODE)
+        self.assertEqual(node.RETURN_TYPES, ())
+        self.assertEqual(node().note("# title"), {"ui": {"text": ("# title",)}})
+        self.assertEqual(node().note(), {"ui": {"text": ("",)}})
 
     def test_connected_image_saves_under_the_actual_host_filename(self):
         ui = {"images": [{"subfolder": "batch", "filename": "prefix_00017_.png"}]}

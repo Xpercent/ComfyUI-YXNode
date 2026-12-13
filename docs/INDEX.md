@@ -9,6 +9,7 @@
 | CLIP 编码、负向零化 | [节点](nodes.md) | `yx_nodes/clip_text_encode.py` | nodes |
 | 多字符串拼接 | [节点](nodes.md) | `yx_nodes/join_string_multiple.py`、`web/js/join_string_multiple.js` | nodes |
 | 正则提取 | [节点](nodes.md) | `yx_nodes/string_regex_extract.py` | nodes |
+| Markdown 备注 | [节点](nodes.md) | `yx_nodes/string_markdown_note.py`、`web/js/string_markdown_note.js` | nodes |
 | 图片上传、保存、预览恢复 | [节点](nodes.md) | `yx_nodes/load_save_image.py`、`web/js/load_save_image.js` | nodes |
 | 页面导航、控件、样式、宿主回调 | [宿主](comfyui.md) | `web/js/sidebar.js`、`web/js/dom.js`、`web/css/sidebar.css` | js |
 | 缺失模型检测、下载 UI、轮询 | [模型](lora.md) | `web/js/models/scan.js`、`web/js/models/view.js`、`web/js/models/download.js` | model |

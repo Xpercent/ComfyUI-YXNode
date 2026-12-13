@@ -51,6 +51,7 @@ def integration():
         "LoadSaveImage": ["IMAGE", "STRING"],
         "JoinStringMultiple": ["STRING"],
         "StringRegexExtract": ["STRING"],
+        "StringMarkdownNote": [],
     }.items():
         with urlopen(f"{base}/object_info/{name}", timeout=10) as response:
             info = json.load(response).get(name, {})

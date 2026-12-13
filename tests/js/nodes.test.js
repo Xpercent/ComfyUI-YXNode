@@ -14,10 +14,22 @@ writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
 mkdirSync(join(root, "scripts"));
 writeFileSync(join(root, "scripts/app.js"), "export const app = globalThis.testApp;");
 writeFileSync(join(root, "scripts/api.js"), "export const api = globalThis.testApi;");
+writeFileSync(join(root, "scripts/widgets.js"), "export const ComfyWidgets = globalThis.testWidgets;");
 const extensions = new Map();
 const imageLoads = [];
 const app = globalThis.testApp = { registerExtension: ext => extensions.set(ext.name, ext) };
 globalThis.testApi = { apiURL: path => `https://comfy.test${path}` };
+globalThis.LGraphCanvas = { node_colors: { yellow: { color: "#432", bgcolor: "#653" } } };
+globalThis.testWidgets = {
+    MARKDOWN: (node, name, inputData) => {
+        const widget = node.addDOMWidget(name, "MARKDOWN", {}, {
+            getValue: () => widget.value,
+            setValue: (value) => { widget.value = value; },
+        });
+        widget.value = inputData[1].default ?? "";
+        return { widget };
+    },
+};
 globalThis.Image = class {
     set src(url) {
         this.url = url;
@@ -26,8 +38,10 @@ globalThis.Image = class {
 };
 await import(pathToFileURL(join(web, "js/load_save_image.js")));
 await import(pathToFileURL(join(web, "js/join_string_multiple.js")));
+await import(pathToFileURL(join(web, "js/string_markdown_note.js")));
 const preview = extensions.get("YXNode.LoadSaveImagePreview");
 const joinStringExtension = extensions.get("YXNode.JoinStringMultiple");
+const markdownNoteExtension = extensions.get("YXNode.StringMarkdownNote");
 beforeEach(() => {
     app.nodeOutputs = {};
     imageLoads.length = 0;
@@ -65,6 +79,49 @@ test("join string count creates the input sockets and fits the node", () => {
     assert.deepEqual(node.inputs.map((input) => input.name), ["string_1", "string_2", "string_3", "string_4"]);
     assert.deepEqual(node.size, [200, 120]);
     assert.equal(node.changed, true);
+});
+
+test("markdown note renders typed text, executed values and restored text", () => {
+    class NoteNode {
+        widgets = [{ name: "string", value: "# title", options: {} }];
+        onNodeCreated() { return "created"; }
+        onExecuted() { return "executed"; }
+        onConfigure() { return "configured"; }
+        addDOMWidget(name, type, element, options) {
+            const widget = { name, type, options, value: "", serialize: true };
+            this.widgets.push(widget);
+            return widget;
+        }
+        expandToFitContent() { this.expanded = true; }
+    }
+    markdownNoteExtension.beforeRegisterNodeDef(NoteNode, {
+        name: "StringMarkdownNote",
+        input: { optional: {} },
+    });
+    const node = new NoteNode();
+    assert.equal(node.onNodeCreated(), "created");
+
+    const text = node.widgets.find((widget) => widget.name === "string");
+    const markdown = node.widgets.find((widget) => widget.name === "markdown");
+    assert.equal(node.color, "#432");
+    assert.equal(node.bgcolor, "#653");
+    assert.equal(text.hidden, true);
+    assert.deepEqual(text.options.surfaces, { canvas: "never", vueNode: "never", panel: "never" });
+    assert.equal(markdown.value, "# title");
+    assert.equal(markdown.serialize, false);
+    assert.equal(markdown.options.serialize, false);
+    assert.equal(node.expanded, true);
+
+    markdown.callback("**edited**");
+    assert.equal(text.value, "**edited**");
+
+    assert.equal(node.onExecuted({ text: ["from upstream"] }), "executed");
+    assert.equal(markdown.value, "from upstream");
+    assert.equal(text.value, "**edited**");
+
+    text.value = "restored";
+    assert.equal(node.onConfigure({}), "configured");
+    assert.equal(markdown.value, "restored");
 });
 
 function imageNode() {
