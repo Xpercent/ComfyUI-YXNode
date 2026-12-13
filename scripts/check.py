@@ -40,7 +40,14 @@ def js_tests(prefix):
     files = sorted((ROOT / "tests/js").glob(f"{prefix}*.test.js"))
     if not files:
         raise SystemExit(f"Missing JS tests: {prefix}*.test.js")
-    execute(node, "--test", *files)
+    # Run node:test directly so a timeout also stops leaked timers in the test process.
+    for file in files:
+        try:
+            subprocess.run([node, file], cwd=ROOT, check=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"{file.name} timed out after 10s. Check timers and open handles.") from None
+        except subprocess.CalledProcessError as error:
+            raise SystemExit(error.returncode) from None
 
 
 def integration():

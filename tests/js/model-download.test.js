@@ -43,7 +43,7 @@ test("Manager LoRAs supplement host candidates", async () => {
     ]);
 });
 
-test("Manager downloads use the resolved filename", async () => {
+test("Manager downloads use the resolved filename", async t => {
     const rootGraph = { nodes: [{ type: MANAGER, widgets: [{ name: "loras", value: [
         { name: "art/ink", active: true },
     ] }] }] };
@@ -60,11 +60,11 @@ test("Manager downloads use the resolved filename", async () => {
             submitted = data.items;
             return response({ items: [{ state: "waiting", gid: "job" }] });
         } });
+    t.after(() => downloads.reset());
     await downloads.scan();
     assert.equal(state.items[0].path, "art/ink.safetensors");
     await downloads.download();
     assert.deepEqual(submitted, [{ category: "loras", path: "art/ink.safetensors", root: "/loras", url: "link" }]);
-    downloads.reset();
 });
 
 

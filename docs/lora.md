@@ -4,8 +4,9 @@
 
 [扫描](../web/js/models/scan.js) 使用宿主已确认的缺失项，并补扫启用的 Lora Manager 行。Manager 不带后缀的名称按本地文件或唯一来源清单解析；有多个后缀候选时不自动选择。目录优先用官方分类，缺失时按明确的输入字段补全或手选。手选后再次核对本地文件。[下载控制](../web/js/models/download.js) 在切图或卸载时终止旧请求与轮询；[视图](../web/js/models/view.js) 仅向已匹配的条目提供下载按钮。
 
+`Lora Loader (LoraManager)` 的 `loras` 是行数组，官方检测只读 combo 和 asset 的字符串值。补扫读取启用行的 `name`，只影响 YXNode 下载页。对照本地插件 `py/nodes/lora_loader.py` 和 `example_workflows/Lora_Manager_Basic.json`。提取页会过滤全零权重，下载扫描按行的 `active` 判断。
 
-[模型路由](../backend/model_routes.py) 统一 POST `/yxnode/models/`，模型键为 `{category, path}`。`category` 是 ComfyUI 模型类型，`path` 是含后缀的相对路径。
+[模型路由](../backend/model_routes.py) 统一 POST `/yxnode/models/`，模型键为 `{category, path}`。`category` 是 ComfyUI 模型类型，`path` 是含后缀的相对路径。仅 `scan` 和 `lookup` 接受 `category: "loras"` 且 `managerName: true` 的无后缀名称，匹配成功后用 `lookup` 返回的完整 `path` 下载。
 
 | 操作 | 请求 | 返回 |
 |---|---|---|

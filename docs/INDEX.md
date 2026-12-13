@@ -13,6 +13,7 @@
 | 图片上传、保存、预览恢复 | [节点](nodes.md) | `yx_nodes/load_save_image.py`、`web/js/load_save_image.js` | nodes |
 | 页面导航、控件、样式、宿主回调 | [宿主](comfyui.md) | `web/js/sidebar.js`、`web/js/dom.js`、`web/css/sidebar.css` | js |
 | 缺失模型检测、下载 UI、轮询 | [模型](lora.md) | `web/js/models/scan.js`、`web/js/models/view.js`、`web/js/models/download.js` | model |
+| LoRA Manager 漏扫、无后缀名称 | [模型](lora.md)、[本地定位](comfyui.md#本地定位) | `web/js/models/scan.js`、`tests/js/model-download.test.js`、`tests/python/test_model_download.py` | model |
 | 模型目录、来源、下载与路由 | [模型](lora.md) | `backend/model_storage.py`、`backend/model_search.py`、`backend/model_tasks.py`、`backend/model_routes.py` | model |
 | LoRA 提取 | [LoRA](lora.md) | `web/js/lora/loaders.js`、`web/js/lora/extract.js` | lora |
 | 通用下载、FluxDown RPC、进度 | [架构](architecture.md) | `backend/download.py` | python |
